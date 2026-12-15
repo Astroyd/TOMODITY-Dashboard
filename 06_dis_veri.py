@@ -1,4 +1,5 @@
 """
+TOMODITY — World Bank CMO Dış Değişkenler (Makro & Girdi Fiyatları) Hazırlama
 """
 
 from pathlib import Path
@@ -17,13 +18,14 @@ DIS = {
     "soya": ["soybeans"],
     "ure": ["urea"],
     "bakir": ["copper"],
+    "aluminyum": ["aluminum", "aluminium"],
 }
 
 
 def baslik_satirini_bul(ham):
     for i in range(min(15, len(ham))):
         satir = " ".join(str(x).lower() for x in ham.iloc[i].values)
-        if "cotton" in satir and "wheat" in satir:
+        if "brent" in satir and "copper" in satir:
             return i
     raise ValueError("Sütun adlarının olduğu satır bulunamadı.")
 
@@ -68,7 +70,6 @@ def main():
     print(f"\nKaydedildi: {CIKTI} ({len(sonuc)} satır)")
     print(sonuc.tail())
     print("\nEksik değer sayısı:\n", sonuc.isna().sum())
-    print("\nEksik değerleri çok olan bir seri varsa (özellikle 2000 sonrası) bana yaz.")
 
 
 if __name__ == "__main__":

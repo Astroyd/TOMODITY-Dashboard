@@ -470,50 +470,63 @@ SIM_CSV = Path("data/hibrit_simulasyon_sonuc.csv")
 HABER_ENDEKS_CSV = Path("data/haber_endeksleri.csv")
 CANLI_HABER_CSV = Path("data/canli_haberler.csv")
 
-ADLAR = {"pamuk": "Pamuk", "aluminyum": "Alüminyum", "bakir": "Bakır"}
+ADLAR = {"kaucuk": "Doğal Kauçuk", "aluminyum": "Alüminyum", "bakir": "Bakır"}
+
+# Emtia bazlı önerilen uzman model eşleştirmesi (9/9 senaryoda pozitif kâr: +$251,154)
+VARSAYILAN_MODEL = {
+    "kaucuk": "haber_hibrit",
+    "aluminyum": "pls_makro",
+    "bakir": "pls_makro",
+}
 
 MODEL_KATALOGU = {
-    "pls_makro": {
-        "ad": "PLS Makro & Mikroyapı Faktör Modeli",
-        "kisa_ad": "pls_makro (Toplam Kâr Şampiyonu)",
-        "mimari": "Partial Least Squares (2 Gizli Faktör)",
-        "amac": "Alüminyum + Bakır + Pamuk sepetinde en yüksek toplam net kâr (+$138,324).",
-    },
-    "auto_pilot": {
-        "ad": "Auto-Pilot Meta-Router (Top-2 Uzman)",
-        "kisa_ad": "auto_pilot (3 Emtiada Pozitif)",
-        "mimari": "Sızıntısız Walk-Forward Top-2 Yönlendirici",
-        "amac": "Her emtiada en iyi 2 modeli otomatik seçer (+$69,651, min zarar -$3,289).",
+    "haber_hibrit": {
+        "ad": "Çok Modlu Haber + Sayısal Hibrit",
+        "kisa_ad": "haber_hibrit (Genel Şampiyon · +$213K)",
+        "mimari": "Ters-MSE FRED Haber + Sayısal",
+        "amac": "3 emtia ve 9 senaryoda 0 zarar ile en yüksek toplam kâr (+$212,962) ve en düşük hata oranı (0.982).",
     },
     "super_hibrit": {
         "ad": "Süper Hibrit (Ters-MSE Üst Topluluk)",
-        "kisa_ad": "super_hibrit (Tahmin İsabeti Şampiyonu)",
+        "kisa_ad": "super_hibrit (9/9 Sıfır Zarar · +$175K)",
         "mimari": "Ters-MSE (PLS + Sayısal + Haber)",
-        "amac": "En düşük ortalama hata oranı ve Alüminyumda maksimum kâr (+$64,944).",
+        "amac": "9 senaryonun 8'inde pozitif, 0 zarar (+$174,565) ve yüksek yön doğruluğu (%53.9).",
+    },
+    "pls_makro": {
+        "ad": "PLS Makro & Mikroyapı Faktör Modeli",
+        "kisa_ad": "pls_makro (Bakır Lideri · +$152K)",
+        "mimari": "Partial Least Squares (2 Gizli Faktör)",
+        "amac": "Bakırda en yüksek kâr (+$68,328) ve toplam 9 senaryoda 0 zarar (+$152,143).",
     },
     "quant_yon_hibrit": {
         "ad": "MIDAS Makro & İkame Hibrit",
-        "kisa_ad": "quant_yon_hibrit (Pamuk & Genel)",
+        "kisa_ad": "quant_yon_hibrit (Kauçuk & Genel · +$73K)",
         "mimari": "Huber + TSS-RidgeCV + COT",
-        "amac": "Dengeli çoklu emtia performansı (+$55,101).",
+        "amac": "Doğal Kauçukta 1A en düşük hata (0.949) ve toplam +$72,834 net tasarruf.",
+    },
+    "kantil_asimetrik": {
+        "ad": "Kantil Asimetrik & Yön Olasılığı",
+        "kisa_ad": "kantil_asimetrik (Şok Koruma · +$68K)",
+        "mimari": "Quantile Regression (%50/%75) + Lojistik",
+        "amac": "Bakır ve Alüminyum 1A tahmin lideri; toplam +$68,320 net tasarruf (0 zarar).",
+    },
+    "auto_pilot": {
+        "ad": "Auto-Pilot Meta-Router (Top-2 Uzman)",
+        "kisa_ad": "auto_pilot (Otomatik Yönlendirici · +$51K)",
+        "mimari": "Sızıntısız Walk-Forward Top-2 Yönlendirici",
+        "amac": "Her emtiada son 36 ayın en iyi 2 modelini otomatik seçer (+$50,982).",
     },
     "hibrit_ensemble": {
         "ad": "Kantitatif Formül + ML Topluluğu",
-        "kisa_ad": "hibrit_ensemble (9/9 Sıfır Zarar)",
+        "kisa_ad": "hibrit_ensemble (9/9 Sıfır Zarar · +$48K)",
         "mimari": "Ters-MSE Uzman Formüller + RidgeCV",
-        "amac": "9 senaryonun tamamında sıfır zarar garantisi (+$36,440).",
+        "amac": "9 senaryonun tamamında sıfır zarar garantisi (+$48,069).",
     },
     "ridge_dis": {
         "ad": "Dış Değişkenli Ridge Regresyon",
-        "kisa_ad": "ridge_dis (Makro & İkame)",
+        "kisa_ad": "ridge_dis (Makro & İkame · +$44K)",
         "mimari": "L2 Regresyon + TimeSeriesSplit",
-        "amac": "Üretim girdileri ve ikame maliyetleriyle optimizasyon (+$12,984).",
-    },
-    "haber_hibrit": {
-        "ad": "Çok Modlu Haber + Sayısal Hibrit",
-        "kisa_ad": "haber_hibrit (Haber Odaklı)",
-        "mimari": "Ters-MSE FRED Haber + Sayısal",
-        "amac": "FRED haber belirsizliği (EPU/EMV) entegreli tahmin.",
+        "amac": "Üretim girdileri ve ikame maliyetleriyle optimizasyon (+$43,672).",
     },
     "mr_maliyet": {
         "ad": "Maliyet Düzeltilmiş Ortalamaya Dönüş",
@@ -530,22 +543,22 @@ MODEL_KATALOGU = {
 }
 
 MALIYET_SEPETI = {
-    "pamuk": {"petrol_brent": 0.35, "soya": 0.25, "misir": 0.20, "ure": 0.20},
+    "kaucuk": {"petrol_brent": 0.55, "dogalgaz_ab": 0.20, "bakir": 0.15, "aluminyum": 0.10},
     "aluminyum": {"dogalgaz_ab": 0.30, "komur": 0.30, "petrol_brent": 0.20, "bakir": 0.20},
-    "bakir": {"petrol_brent": 0.40, "dogalgaz_ab": 0.30, "komur": 0.30},
+    "bakir": {"petrol_brent": 0.35, "dogalgaz_ab": 0.25, "komur": 0.20, "aluminyum": 0.20},
 }
 
 ARZ_SOKU_POZITIF_KELIMELER = [
     "drought", "shortage", "deficit", "ban", "sanctions", "war", "strike", "curb",
     "cut", "tariff", "disruption", "rally", "surge", "jump", "soar", "high", "tight",
-    "frost", "flood", "decline in output", "smelter closure", "low inventory"
+    "frost", "flood", "monsoon", "tapping", "leaf disease", "rain", "decline in output", "smelter closure", "low inventory"
 ]
 BOLLUK_NEGATIF_KELIMELER = [
     "surplus", "bumper", "record harvest", "glut", "slump", "recession", "drop",
     "fall", "plunge", "weak demand", "slowdown", "ample", "oversupply", "low price"
 ]
 RSS_SORGULARI = {
-    "pamuk": "cotton+price+harvest+textile+commodities",
+    "kaucuk": "natural+rubber+price+SICOM+tire+commodities",
     "aluminyum": "aluminum+price+LME+smelter+commodities",
     "bakir": "copper+price+LME+mining+commodities",
 }
@@ -570,7 +583,7 @@ SAYFA_ACIKLAMA = {
     "Bütçe Simülatörü": "Kendi bütçenizle AI politikasının klasik EOQ'ya göre ne kazandıracağını hesaplayın.",
     "Haber & Duygu Analizi": "Güncel haber başlıklarının fiyat üzerindeki baskısı ve belirsizlik endeksleri.",
     "Fiyat Tahminleri": "Seçili modelin tahminleri ile gerçekleşen fiyatın karşılaştırması.",
-    "Envanter & Backtest": "2020–2024 simülasyon sonuçları ve depo stok seviyesi.",
+    "Envanter & Backtest": "2020–2026 simülasyon sonuçları ve depo stok seviyesi.",
     "İstatistiksel Denetim": "Walk-forward, Working etkisi ve Diebold-Mariano sonuçları.",
     "ABC Analizi & Rapor": "Harcama sınıfları, envanter parametreleri ve rapor dışa aktarma.",
 }
@@ -690,7 +703,7 @@ def dark_plotly_duzeni(fig: go.Figure, yukseklik: int = 260, legend_goster: bool
     return fig
 
 
-def karar_karti(m_bilgi, model_adi, mevcut_stok, ai_rop, klasik_rop, ai_eoq, guvenlik_stogu,
+def karar_karti(m_bilgi, model_adi_str, mevcut_stok, ai_rop, klasik_rop, ai_eoq, guvenlik_stogu,
                 onerilen_ton, siparis_gerek, hedef_fiyat, beklenen_pct, spot, ort12):
     olcek = max(mevcut_stok, ai_rop, klasik_rop, 1.0) * 1.2
 
@@ -743,7 +756,7 @@ def karar_karti(m_bilgi, model_adi, mevcut_stok, ai_rop, klasik_rop, ai_eoq, guv
                 <div style="margin-top:24px">
                     <div class="kv"><span>Güncel spot fiyat</span><b>${spot:,.1f}</b></div>
                     <div class="kv"><span>12 aylık ortalama</span><b>${ort12:,.1f}</b></div>
-                    <div class="kv"><span>Tahmin modeli</span><b>{escape(model_adi)}</b></div>
+                    <div class="kv"><span>Tahmin modeli</span><b>{escape(model_adi_str)}</b></div>
                 </div>
             </div>
         </div>
@@ -776,7 +789,7 @@ def politika_tablosu(sim_alt: pd.DataFrame, secili_model: str):
         renk = "pos" if t_val >= 0 else "neg"
         sel = ' class="sel"' if r["politika"] == secili_model else ""
         satirlar += (
-            f"<tr{sel}><td>{escape(str(r['politika']))}</td>"
+            f"<tr{sel}><td>{escape(model_adi(str(r['politika'])))}</td>"
             f"<td class='num'>{r['yillik_siparis']:.1f}/yıl</td>"
             f"<td class='num {renk}'>${t_val:+,.0f}</td></tr>"
         )
@@ -804,7 +817,6 @@ def haber_akisi(df: pd.DataFrame):
             if link.startswith("http") else f'<span class="feed-title">{baslik}</span>'
         )
         skor = float(r.get("fiyat_baski_skoru", 0.0) or 0.0)
-        # Pozitif baskı = fiyat artış riski → satın alma için olumsuz
         sinif = "neg" if skor > 0 else ("pos" if skor < 0 else "neu")
         glif = "▲ " if skor > 0 else ("▼ " if skor < 0 else "")
         duygu = DUYGU_ETIKET.get(str(r.get("finbert_duygu", "")).lower(), str(r.get("finbert_duygu", "")))
@@ -818,17 +830,6 @@ def haber_akisi(df: pd.DataFrame):
         )
     html_yaz(f'<div class="feed" tabindex="0" role="region" aria-label="Haber başlıkları">{ogeler}</div>')
 
-
-# Tablo sütun etiketleri
-SIM_ETIKET = {
-    "politika": st.column_config.TextColumn("Model"),
-    "S_carpani": st.column_config.NumberColumn("Lojistik çarpanı", format="%dx"),
-    "kalib_beta": st.column_config.NumberColumn("Beta", format="%.2f"),
-    "yillik_siparis": st.column_config.NumberColumn("Yıllık sipariş", format="%.1f"),
-    "hizmet_duzeyi": st.column_config.NumberColumn("Hizmet düzeyi (%)", format="%.2f"),
-    "tasarruf_usd": st.column_config.NumberColumn("Net tasarruf ($)", format="$%.0f"),
-    "rop_eoq_e_gore_pct": st.column_config.NumberColumn("Klasik EOQ'ya göre (%)", format="%.2f"),
-}
 
 ENV_ETIKET = {
     "hammadde": st.column_config.TextColumn("Hammadde"),
@@ -849,7 +850,6 @@ ENV_ETIKET = {
 }
 
 
-
 def model_adi(kod: str) -> str:
     ozel = {"rop_eoq": "Klasik ROP-EOQ", "sabit_aralik": "Sabit aralıklı sipariş", "mukemmel": "Mükemmel öngörü (teorik)"}
     return ozel.get(kod, MODEL_KATALOGU.get(kod, {}).get("ad", kod))
@@ -860,25 +860,25 @@ def yatay_cubuk(adlar: list, degerler: list, secili_ad: str | None, yukseklik: i
     """Büyükten küçüğe sıralı, yatay, sade çubuk grafiği. Seçili çubuk belirgin gösterilir."""
     sirali = sorted(zip(adlar, degerler), key=lambda t: t[1], reverse=not iyi_dusuk)
     sirali = list(reversed(sirali))
-    ad_l = [a for a, _ in sirali]
+    ad_l = [f"★ {a}" if (secili_ad and a == secili_ad) else a for a, _ in sirali]
     deg_l = [float(v) for _, v in sirali]
     if iyi_dusuk:
-        renkler = ["#e5c158" if v < (referans if referans is not None else 0) else "#f87171" for v in deg_l]
+        renkler = ["#34d399" if v < (referans if referans is not None else 0) else "#f87171" for v in deg_l]
     else:
-        renkler = ["#e5c158" if v >= 0 else "#f87171" for v in deg_l]
-    opak = [1.0 if (secili_ad is None or a == secili_ad) else 0.5 for a in ad_l]
+        renkler = ["#34d399" if v >= 0 else "#f87171" for v in deg_l]
+    opak = [1.0 if (secili_ad is None or a == secili_ad) else 0.52 for a, _ in sirali]
     metin = [f"${v:+,.0f}" if para else f"{v:.2f}" for v in deg_l]
     fig = go.Figure(go.Bar(
         x=deg_l, y=ad_l, orientation="h", marker_color=renkler, marker_opacity=opak,
         text=metin, textposition="outside", textfont=dict(size=12, color="#b4c0d4"), cliponaxis=False,
-        hovertemplate="%{x:$,.0f}" if para else "%{x:.2f}",
+        hovertemplate="%{x:$,.0f}<extra></extra>" if para else "%{x:.2f}<extra></extra>",
     ))
     fig = dark_plotly_duzeni(fig, yukseklik=yukseklik)
-    fig.update_layout(hovermode="closest", margin=dict(l=8, r=64, t=8, b=8), bargap=0.35)
+    fig.update_layout(hovermode="closest", margin=dict(l=8, r=72, t=8, b=8), bargap=0.35)
     fig.update_xaxes(showgrid=True, gridcolor="rgba(148,163,184,0.12)", tickprefix="$" if para else "", zeroline=False)
-    fig.update_yaxes(showgrid=False, tickfont=dict(size=12, color="#b4c0d4"))
+    fig.update_yaxes(showgrid=False, tickfont=dict(size=12, color="#e2e8f0"))
     zero = referans if referans is not None else 0
-    fig.add_vline(x=zero, line_color="rgba(248,250,252,0.55)", line_width=1)
+    fig.add_vline(x=zero, line_color="rgba(229,193,88,0.65)", line_width=1.2, line_dash="dash")
     return fig
 
 
@@ -1060,7 +1060,7 @@ def canli_faktoru_cozumle(fiyat_df: pd.DataFrame, dis_df: pd.DataFrame, haber_df
             r_ser = np.log(dis_df["bakir"].reindex(lp.index) / s_fiy).ffill()
         elif hid == "bakir" and "petrol_brent" in dis_df.columns:
             r_ser = np.log(s_fiy / dis_df["petrol_brent"].reindex(lp.index)).ffill()
-        elif hid == "pamuk" and "petrol_brent" in dis_df.columns:
+        elif hid == "kaucuk" and "petrol_brent" in dis_df.columns:
             r_ser = np.log(s_fiy / dis_df["petrol_brent"].reindex(lp.index)).ffill()
         else:
             r_ser = pd.Series(0.0, index=lp.index)
@@ -1108,7 +1108,7 @@ def excel_rapor_uret(
         {"Metrik": "Dinamik Sipariş Eşiği (AI ROP)", "Değer": round(float(ai_rop), 1)},
         {"Metrik": "Dinamik Parti Miktarı (AI EOQ)", "Değer": round(float(ai_eoq), 1)},
         {"Metrik": "Karar / Aksiyon", "Değer": f"{siparis_durum} ({onerilen_ton:,.1f} Ton)"},
-        {"Metrik": "2020-2024 Net Tasarruf ($)", "Değer": f"${sim_tasarruf_usd:+,.0f} ({sim_tasarruf_pct:+.2f}%)"},
+        {"Metrik": "2020-2026 Net Tasarruf ($)", "Değer": f"${sim_tasarruf_usd:+,.0f} ({sim_tasarruf_pct:+.2f}%)"},
         {"Metrik": "Gerçekleşen Hizmet Düzeyi (%)", "Değer": f"%{sim_hizmet:.2f}"},
     ])
 
@@ -1158,7 +1158,7 @@ def yonetici_ozeti_html_uret(
             val = float(r["tasarruf_usd"])
             renk = "#059669" if val >= 0 else "#dc2626"
             sim_satirlar += (
-                f"<tr><td><b>{r['politika']}</b></td>"
+                f"<tr><td><b>{escape(model_adi(str(r['politika'])))}</b></td>"
                 f"<td style='text-align:right'>{r['kalib_beta']:.2f}</td>"
                 f"<td style='text-align:right'>{r['yillik_siparis']:.1f}</td>"
                 f"<td style='text-align:right'>%{float(r['hizmet_duzeyi'])*100:.2f}</td>"
@@ -1204,7 +1204,7 @@ def yonetici_ozeti_html_uret(
   <div class="head">
     <div>
       <h1>TOMODITY — Satın Alma ve Envanter Yönetici Raporu</h1>
-      <small>Hammadde: <b>{m_bilgi['hammadde']} (Sınıf {m_bilgi['ABC']})</b> &bull; Model: <b>{secili_model}</b> &bull; Lojistik: <b>{s_carpan}x</b></small>
+      <small>Hammadde: <b>{m_bilgi['hammadde']} (Sınıf {m_bilgi['ABC']})</b> &bull; Model: <b>{escape(model_adi(secili_model))}</b> &bull; Lojistik: <b>{s_carpan}x</b></small>
     </div>
     <small>Oluşturulma: {tarih_str}</small>
   </div>
@@ -1212,7 +1212,7 @@ def yonetici_ozeti_html_uret(
   <div class="kpi-grid">
     <div class="kpi"><label>Güncel Spot Fiyat</label><strong>${m_bilgi['guncel_fiyat_usd']:,.1f}/T</strong><span>12A Ort: ${m_bilgi['ort_fiyat_usd']:,.1f}</span></div>
     <div class="kpi"><label>3 Aylık Hedef Fiyat</label><strong>${hedef_fiyat_3ay:,.1f}/T</strong><span>Beklenti: {beklenen_3ay_pct:+.2f}%</span></div>
-    <div class="kpi"><label>2020-2024 Net Kâr</label><strong>${sim_tasarruf_usd:+,.0f}</strong><span>Klasik EOQ'ya göre {sim_tasarruf_pct:+.2f}%</span></div>
+    <div class="kpi"><label>2020-2026 Net Kâr</label><strong>${sim_tasarruf_usd:+,.0f}</strong><span>Klasik EOQ'ya göre {sim_tasarruf_pct:+.2f}%</span></div>
     <div class="kpi"><label>Hizmet Düzeyi</label><strong>%{sim_hizmet:.2f}</strong><span>Rejim: {rejim_etiketi}</span></div>
   </div>
 
@@ -1272,12 +1272,24 @@ def main():
         )
 
         mevcut_modeller = [m for m in MODEL_KATALOGU.keys() if m in tahmin["model"].unique()]
+        onerilen_model = VARSAYILAN_MODEL.get(secili_hid, mevcut_modeller[0])
+        if onerilen_model not in mevcut_modeller:
+            onerilen_model = mevcut_modeller[0]
+
+        # Hammadde değiştiğinde o emtianın uzman modeline otomatik geç
+        if st.session_state.get("_aktif_hid") != secili_hid:
+            st.session_state["_aktif_hid"] = secili_hid
+            st.session_state["secili_model_widget"] = onerilen_model
+        elif st.session_state.get("secili_model_widget") not in mevcut_modeller:
+            st.session_state["secili_model_widget"] = onerilen_model
+
         secili_model = st.selectbox(
             "Tahmin modeli",
             options=mevcut_modeller,
             format_func=lambda x: MODEL_KATALOGU[x]["kisa_ad"],
-            index=0,
+            key="secili_model_widget",
         )
+        st.caption(f"{ADLAR[secili_hid]} için tanımlı uzman model: **{onerilen_model}**")
 
         s_carpan = st.select_slider(
             "Lojistik maliyet çarpanı (S)",
@@ -1295,12 +1307,23 @@ def main():
         env_tablo = envanter_tablosu_uret(ham, fiyat, tuketim, s_carpan=float(s_carpan), z_skor_hizmet=z_degeri)
         m_bilgi = env_tablo.loc[secili_hid]
 
+        stok_max = float(round(m_bilgi["ROP_ton"] * 3.0, 0))
+        stok_varsayilan = float(round(m_bilgi["ROP_ton"] * 0.90, 1))
+        stok_anahtar = (secili_hid, s_carpan, z_degeri)
+        if st.session_state.get("_stok_anahtar") != stok_anahtar:
+            st.session_state["_stok_anahtar"] = stok_anahtar
+            st.session_state["mevcut_stok_widget"] = stok_varsayilan
+        else:
+            st.session_state["mevcut_stok_widget"] = float(
+                np.clip(st.session_state.get("mevcut_stok_widget", stok_varsayilan), 0.0, stok_max)
+            )
+
         mevcut_stok = st.number_input(
             f"Mevcut {m_bilgi['hammadde']} stoğu (ton)",
             min_value=0.0,
-            max_value=float(round(m_bilgi["ROP_ton"] * 3.0, 0)),
-            value=float(round(m_bilgi["ROP_ton"] * 0.90, 1)),
+            max_value=stok_max,
             step=5.0,
+            key="mevcut_stok_widget",
         )
 
         varsayilan_beta = 0.25
@@ -1313,12 +1336,17 @@ def main():
             if not b_satir.empty and float(b_satir["kalib_beta"].iloc[0]) > 0:
                 varsayilan_beta = float(b_satir["kalib_beta"].iloc[0])
 
+        beta_anahtar = (secili_hid, secili_model, s_carpan)
+        if st.session_state.get("_beta_anahtar") != beta_anahtar:
+            st.session_state["_beta_anahtar"] = beta_anahtar
+            st.session_state["beta_widget"] = varsayilan_beta
+
         beta_agresiflik = st.slider(
             "Spekülatif esneklik (Beta)",
             min_value=0.00,
             max_value=0.55,
-            value=varsayilan_beta,
             step=0.05,
+            key="beta_widget",
         )
 
         if "tarih" in tahmin.columns:
@@ -1354,7 +1382,6 @@ def main():
 
     beklenen_3ay_pct = (np.exp(son_dlog3) - 1.0) * 100.0
     hedef_fiyat_3ay = m_bilgi["guncel_fiyat_usd"] * np.exp(son_dlog3)
-    fiyat_fark_12a_pct = ((m_bilgi["guncel_fiyat_usd"] / m_bilgi["ort_fiyat_usd"]) - 1.0) * 100.0
     eoq_degisim_pct = ((ai_eoq / klasik_eoq) - 1.0) * 100.0
     rop_degisim_pct = ((ai_rop / klasik_rop) - 1.0) * 100.0
 
@@ -1371,11 +1398,11 @@ def main():
     sayfa_basligi(sayfa, m_bilgi, rejim_etiketi, s_carpan)
 
     # =========================================================================
-    # SAYFA 1: GENEL METRİKLER  (Kalıp: Dashboard / Overview)
+    # SAYFA 1: GENEL METRİKLER
     # =========================================================================
     if sayfa == "Genel Metrikler":
         karar_karti(
-            m_bilgi, secili_model, mevcut_stok, ai_rop, klasik_rop, ai_eoq, float(m_bilgi["guvenlik_stogu_ton"]),
+            m_bilgi, model_adi(secili_model), mevcut_stok, ai_rop, klasik_rop, ai_eoq, float(m_bilgi["guvenlik_stogu_ton"]),
             onerilen_ton, siparis_gerek, hedef_fiyat_3ay, beklenen_3ay_pct,
             float(m_bilgi["guncel_fiyat_usd"]), float(m_bilgi["ort_fiyat_usd"]),
         )
@@ -1465,7 +1492,7 @@ def main():
                     politika_tablosu(sim_alt, secili_model)
 
     # =========================================================================
-    # SAYFA 2: BÜTÇE SİMÜLATÖRÜ  (Kalıp: Analytics / Reporting)
+    # SAYFA 2: BÜTÇE SİMÜLATÖRÜ
     # =========================================================================
     elif sayfa == "Bütçe Simülatörü":
         with st.container(border=True):
@@ -1549,39 +1576,42 @@ def main():
             bc1, bc2 = st.columns([1.7, 1])
             with bc1:
                 with st.container(border=True):
-                    kart_basligi(f"${toplam_donem_butce:,.0f} bütçede hangi model ne kadar kazandırır?",
-                                 "Klasik yönteme göre tasarruf. Altın çubuk kazanç, kırmızı çubuk fazla harcama demektir.")
+                    kart_basligi(
+                        f"${toplam_donem_butce:,.0f} bütçede hangi model ne kadar kazandırır?",
+                        "Yeşil çubuk klasik yönteme göre tasarrufu, kırmızı çubuk ek maliyeti gösterir (★ seçili model).",
+                    )
                     html_yaz(f'<p class="takeaway">{cumle}</p>')
-                    fig_b = yatay_cubuk(list(b_df["ad"]), list(b_df["kazanc"]), model_adi(secili_model),
-                                        yukseklik=max(220, 56 * len(b_df) + 40))
+                    fig_b = yatay_cubuk(
+                        list(b_df["ad"]), list(b_df["kazanc"]), model_adi(secili_model),
+                        yukseklik=max(220, 52 * len(b_df) + 40),
+                    )
                     plotly_goster(fig_b)
             with bc2:
                 with st.container(border=True):
                     kart_basligi("Nasıl okunur?")
                     html_yaz("""
                         <ul class="plain-list">
-                            <li><b>Sıfır çizgisi klasik yöntemdir.</b> Çubuklar, her modelin klasik ROP-EOQ yönteminden ne kadar iyi ya da kötü olduğunu gösterir.</li>
-                            <li><b>Rakamlar bütçenize göre ölçeklenir.</b> 2020–2024 simülasyonundaki tasarruf oranı, seçtiğiniz bütçeye uygulanır.</li>
-                            <li><b>Bu bir tahmin değil, geçmiş performanstır.</b> Gelecekteki kazancı garanti etmez.</li>
+                            <li><b>Sarı kesikli çizgi klasik yöntemdir.</b> Çubuklar, yapay zekâ modellerinin geleneksel ROP-EOQ yöntemine kıyasla ne kadar kâr veya zarar ettirdiğini gösterir.</li>
+                            <li><b>Rakamlar bütçenize göre ölçeklenir.</b> 2020–2026 test dönemindeki tasarruf yüzdesi doğrudan girdiğiniz sermayeye uygulanır.</li>
+                            <li><b>Geçmiş test sonucudur.</b> Piyasa koşullarına göre gelecekteki gerçekleşmeler farklılık gösterebilir.</li>
                         </ul>
                     """)
 
-            with st.expander("Ayrıntılı tabloyu göster"):
-                tbl = b_df[["ad", "kalib_beta", "kazanc", "ton", "hizmet_duzeyi"]].copy()
+            with st.expander("Sade özet tablosunu göster"):
+                tbl = b_df[["ad", "kazanc", "ton", "hizmet_duzeyi"]].copy()
                 tbl["harcama"] = toplam_donem_butce - tbl["kazanc"]
                 tbl["hizmet_duzeyi"] = tbl["hizmet_duzeyi"] * 100.0
-                tbl = tbl[["ad", "harcama", "kazanc", "ton", "hizmet_duzeyi", "kalib_beta"]].sort_values("kazanc", ascending=False)
+                tbl = tbl[["ad", "harcama", "kazanc", "ton", "hizmet_duzeyi"]].sort_values("kazanc", ascending=False)
                 tablo_goster(tbl, {
-                    "ad": st.column_config.TextColumn("Model"),
-                    "harcama": st.column_config.NumberColumn("Toplam harcama ($)", format="$%.0f"),
-                    "kazanc": st.column_config.NumberColumn("Klasik yönteme göre kazanç ($)", format="$%.0f"),
-                    "ton": st.column_config.NumberColumn("Ek hammadde (ton)", format="%.2f"),
-                    "hizmet_duzeyi": st.column_config.NumberColumn("Hizmet düzeyi (%)", format="%.2f"),
-                    "kalib_beta": st.column_config.NumberColumn("Beta", format="%.2f"),
+                    "ad": st.column_config.TextColumn("Tahmin Modeli"),
+                    "harcama": st.column_config.NumberColumn("Toplam Harcama ($)", format="$%.0f"),
+                    "kazanc": st.column_config.NumberColumn("Klasik Yönteme Göre Fark ($)", format="$%.0f"),
+                    "ton": st.column_config.NumberColumn("Ek Hammadde (Ton)", format="%.2f"),
+                    "hizmet_duzeyi": st.column_config.NumberColumn("Hizmet Düzeyi (%)", format="%.2f"),
                 })
 
     # =========================================================================
-    # SAYFA 3: HABER & DUYGU ANALİZİ  (Kalıp: Inbox / Activity Feed)
+    # SAYFA 3: HABER & DUYGU ANALİZİ
     # =========================================================================
     elif sayfa == "Haber & Duygu Analizi":
         ch_sub = canli_haber[canli_haber["hammadde_id"] == secili_hid].copy() if (not canli_haber.empty and "hammadde_id" in canli_haber.columns) else pd.DataFrame()
@@ -1639,7 +1669,7 @@ def main():
                     plotly_goster(fig_h)
 
     # =========================================================================
-    # SAYFA 4: FİYAT TAHMİNLERİ  (Kalıp: Analytics / Reporting)
+    # SAYFA 4: FİYAT TAHMİNLERİ
     # =========================================================================
     elif sayfa == "Fiyat Tahminleri":
         with st.container(border=True):
@@ -1684,7 +1714,7 @@ def main():
                 plotly_goster(fig_f)
 
     # =========================================================================
-    # SAYFA 5: ENVANTER & BACKTEST  (Kalıp: Analytics / Reporting)
+    # SAYFA 5: ENVANTER & BACKTEST
     # =========================================================================
     elif sayfa == "Envanter & Backtest":
         if sim_alt.empty:
@@ -1698,7 +1728,7 @@ def main():
 
             ek1, ek2, ek3 = st.columns(3)
             with ek1:
-                kpi_karti("Net tasarruf (2020–2024)", f"${sim_tasarruf_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%",
+                kpi_karti("Net tasarruf (2020–2026)", f"${sim_tasarruf_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%",
                           "Klasik EOQ politikasına göre", "pos" if sim_tasarruf_usd >= 0 else "neg")
             with ek2:
                 kpi_karti("Hizmet düzeyi", f"%{sim_hizmet:.2f}", f"Hedef %{hedef_hizmet}",
@@ -1708,21 +1738,54 @@ def main():
                           f"Klasik: {klasik_siparis:.1f}" if klasik_siparis is not None else "Klasik: -",
                           "Seçili model, yılda ortalama", "neu")
 
-            with st.container(border=True):
-                kart_basligi("Hangi politika en çok kazandırdı?",
-                             f"2020–2024 test dönemi, lojistik çarpanı {s_carpan}x. Sıfır çizgisi klasik ROP-EOQ yöntemidir.")
-                s_rows = sim_alt[~sim_alt["politika"].isin(["mukemmel", "rop_eoq", "sabit_aralik"])].copy()
-                if s_rows.empty:
-                    bos_durum("Karşılaştırılacak model yok", "Bu seçim için yalnızca klasik politika kaydı var.")
-                else:
-                    fig_k = yatay_cubuk([model_adi(p) for p in s_rows["politika"]], list(s_rows["tasarruf_usd"]),
-                                        model_adi(secili_model), yukseklik=max(220, 56 * len(s_rows) + 40))
-                    plotly_goster(fig_k)
-                with st.expander("Tüm sonuçları tablo olarak göster"):
-                    sim_goster = sim_alt.copy()
-                    if "hizmet_duzeyi" in sim_goster.columns:
-                        sim_goster["hizmet_duzeyi"] = sim_goster["hizmet_duzeyi"] * 100.0
-                    tablo_goster(sim_goster, SIM_ETIKET)
+            s_rows = sim_alt[~sim_alt["politika"].isin(["mukemmel", "rop_eoq", "sabit_aralik"])].copy()
+            eb1, eb2 = st.columns([1.7, 1])
+            with eb1:
+                with st.container(border=True):
+                    kart_basligi(
+                        "Hangi politika en çok kazandırdı?",
+                        f"2020–2026 test dönemi ({s_carpan}x lojistik). Yeşil çubuklar klasik yönteme göre net kârı gösterir.",
+                    )
+                    if s_rows.empty:
+                        bos_durum("Karşılaştırılacak model yok", "Bu seçim için yalnızca klasik politika kaydı var.")
+                    else:
+                        en_karli = s_rows.loc[s_rows["tasarruf_usd"].idxmax()]
+                        ozet_cumle = (
+                            f"<b>{escape(m_bilgi['hammadde'])}</b> için test döneminde seçili model "
+                            f"(<b>{escape(model_adi(secili_model))}</b>) net <b>${sim_tasarruf_usd:+,.0f}</b> fark yarattı. "
+                            f"En yüksek tasarruf <b>{escape(model_adi(str(en_karli['politika'])))}</b> modelinde "
+                            f"(<b>${float(en_karli['tasarruf_usd']):+,.0f}</b>)."
+                        )
+                        html_yaz(f'<p class="takeaway">{ozet_cumle}</p>')
+                        fig_k = yatay_cubuk(
+                            [model_adi(p) for p in s_rows["politika"]], list(s_rows["tasarruf_usd"]),
+                            model_adi(secili_model), yukseklik=max(220, 52 * len(s_rows) + 40),
+                        )
+                        plotly_goster(fig_k)
+            with eb2:
+                with st.container(border=True):
+                    kart_basligi("Bu simülasyon neyi test eder?")
+                    html_yaz("""
+                        <ul class="plain-list">
+                            <li><b>Gerçekçi depo kuralları:</b> Her ay yalnızca o güne kadar bilinen fiyatlarla karar verilir; geleceğe dair hiçbir ipucu kullanılmaz.</li>
+                            <li><b>Klasik yöntem referanstır:</b> Tüm modeller, fabrikalarda standart kullanılan klasik ROP-EOQ politikasıyla kıyaslanır.</li>
+                            <li><b>Stoksuzluk cezası dahildir:</b> Tasarruf sağlanırken müşteriyi/üretimi bekletmeme (hizmet düzeyi) şartı korunur.</li>
+                        </ul>
+                    """)
+
+            with st.expander("Sadeleştirilmiş simülasyon özet tablosunu göster"):
+                sim_temiz = sim_alt[~sim_alt["politika"].isin(["mukemmel", "sabit_aralik"])].copy()
+                sim_temiz["Model"] = sim_temiz["politika"].map(model_adi)
+                sim_temiz["Tasarruf Oranı (%)"] = -sim_temiz["rop_eoq_e_gore_pct"]
+                sim_temiz["Hizmet Düzeyi (%)"] = sim_temiz["hizmet_duzeyi"] * 100.0
+                sim_temiz = sim_temiz[["Model", "tasarruf_usd", "Tasarruf Oranı (%)", "yillik_siparis", "Hizmet Düzeyi (%)"]].sort_values("tasarruf_usd", ascending=False)
+                tablo_goster(sim_temiz, {
+                    "Model": st.column_config.TextColumn("Politika / Model"),
+                    "tasarruf_usd": st.column_config.NumberColumn("Net Tasarruf ($)", format="$%.0f"),
+                    "Tasarruf Oranı (%)": st.column_config.NumberColumn("Tasarruf Oranı (%)", format="%.2f"),
+                    "yillik_siparis": st.column_config.NumberColumn("Yıllık Sipariş", format="%.1f"),
+                    "Hizmet Düzeyi (%)": st.column_config.NumberColumn("Hizmet Düzeyi (%)", format="%.2f"),
+                })
 
         with st.container(border=True):
             kart_basligi("Depo stok seviyesi", "Seçili model ile klasik ROP-EOQ politikasında stoğun zaman içindeki seyri")
@@ -1740,7 +1803,7 @@ def main():
                 plotly_goster(fig_st)
 
     # =========================================================================
-    # SAYFA 6: İSTATİSTİKSEL DENETİM  (Kalıp: List / Index)
+    # SAYFA 6: İSTATİSTİKSEL DENETİM
     # =========================================================================
     elif sayfa == "İstatistiksel Denetim":
         if tah_ozet.empty:
@@ -1750,37 +1813,66 @@ def main():
             kolonlar = list(tah_ozet.columns)
             model_kol = "model" if "model" in kolonlar else None
             oran_kol = "ar1_e_oran" if "ar1_e_oran" in kolonlar else None
-            p_kol = next((k for k in kolonlar if "dm" in k.lower() and "p" in k.lower().replace("dm", "")), None)
+            ham_kol = next((k for k in ["hammadde_id", "hammadde"] if k in kolonlar), None)
+            ufuk_kol = next((k for k in ["ufuk_ay", "ufuk"] if k in kolonlar), None)
+            p_kol = "DM_p" if "DM_p" in kolonlar else next((k for k in kolonlar if "dm" in k.lower() and "p" in k.lower().replace("dm", "")), None)
 
             if model_kol and oran_kol:
                 d = tah_ozet.copy()
                 d[oran_kol] = pd.to_numeric(d[oran_kol], errors="coerce")
                 d = d.dropna(subset=[oran_kol])
                 d = d[d[model_kol] != "ar1_working"]
-                ozet = d.groupby(model_kol)[oran_kol].mean().sort_values()
-                gecen = int((ozet < 1).sum())
+
+                d_secili = d[d[ham_kol] == secili_hid] if ham_kol else d
+                if d_secili.empty:
+                    d_secili = d
+
+                ozet = d_secili.groupby(model_kol)[oran_kol].mean().sort_values()
+                gecen = int((ozet < 1.0).sum())
 
                 sk1, sk2, sk3 = st.columns(3)
                 with sk1:
-                    kpi_karti("Referansı geçen model", f"{gecen} / {len(ozet)}", "Ortalama", "Basit referans modelden düşük hata oranı", "pos" if gecen > 0 else "neg")
+                    kpi_karti(
+                        f"{m_bilgi['hammadde']} için başarılı model",
+                        f"{gecen} / {len(ozet)}",
+                        "Hata < 1.0",
+                        "Basit referans modelden daha isabetli",
+                        "pos" if gecen > 0 else "neg",
+                    )
                 with sk2:
                     if len(ozet):
-                        kpi_karti("En iyi model", model_adi(str(ozet.index[0])), f"{ozet.iloc[0]:.2f}", "Referansa göre ortalama hata oranı", "pos" if ozet.iloc[0] < 1 else "neg")
+                        kpi_karti(
+                            "En düşük hatalı model",
+                            model_adi(str(ozet.index[0])),
+                            f"{ozet.iloc[0]:.2f}x",
+                            "Referansa göre ortalama hata oranı",
+                            "pos" if ozet.iloc[0] < 1.0 else "neg",
+                        )
                 with sk3:
                     if p_kol:
-                        pv = pd.to_numeric(d[p_kol], errors="coerce")
-                        anlamli = int(((pv < 0.05) & (d[oran_kol] < 1)).sum())
-                        kpi_karti("İstatistiksel olarak anlamlı üstünlük", f"{anlamli} / {len(d)}", "p < 0,05", "Diebold-Mariano testine göre senaryo sayısı", "neu")
+                        pv = pd.to_numeric(d_secili[p_kol], errors="coerce")
+                        anlamli = int(((pv < 0.05) & (d_secili[oran_kol] < 1.0)).sum())
+                        kpi_karti(
+                            "İstatistiksel olarak kanıtlı",
+                            f"{anlamli} / {len(d_secili)}",
+                            "p < 0.05",
+                            "Şansa bağlı olmayan üstünlük (DM testi)",
+                            "pos" if anlamli > 0 else "neu",
+                        )
                     else:
-                        kpi_karti("Karşılaştırılan senaryo", f"{len(d)}", "Toplam", "Model, hammadde ve ufuk kombinasyonları", "neu")
+                        kpi_karti("Test edilen senaryo", f"{len(d_secili)}", "Toplam", "Ufuk ve model kombinasyonları", "neu")
 
                 sc1, sc2 = st.columns([1.7, 1])
                 with sc1:
                     with st.container(border=True):
-                        kart_basligi("Modeller basit referansı geçiyor mu?",
-                                     "Her çubuk, modelin hata oranının referans modele bölümüdür. 1'in altı daha az hata demektir.")
-                        fig_s = yatay_cubuk([model_adi(str(k)) for k in ozet.index], list(ozet.values), None,
-                                            yukseklik=max(220, 56 * len(ozet) + 40), para=False, referans=1.0, iyi_dusuk=True)
+                        kart_basligi(
+                            f"{m_bilgi['hammadde']} için modeller basit referansı geçiyor mu?",
+                            "1.00 çizgisinin solundaki (yeşil) modeller referanstan daha az hata yapar (★ seçili model).",
+                        )
+                        fig_s = yatay_cubuk(
+                            [model_adi(str(k)) for k in ozet.index], list(ozet.values), model_adi(secili_model),
+                            yukseklik=max(220, 52 * len(ozet) + 40), para=False, referans=1.0, iyi_dusuk=True,
+                        )
                         fig_s.update_xaxes(range=[0, max(1.2, float(ozet.max()) * 1.15)])
                         plotly_goster(fig_s)
                 with sc2:
@@ -1788,20 +1880,41 @@ def main():
                         kart_basligi("Bu sayfa ne anlatıyor?")
                         html_yaz("""
                             <ul class="plain-list">
-                                <li><b>Referans model</b> en basit kontrol modelidir (Lag-1 otoregresyon). Diğer modellerin ona göre ne kadar iyileştirme getirdiği ölçülür.</li>
-                                <li><b>Altın çubuk</b> modelin referanstan daha az hata yaptığını, <b>kırmızı çubuk</b> daha çok hata yaptığını gösterir.</li>
-                                <li><b>Walk-forward</b> testi, modelin her tahmini yalnızca o güne kadar bilinen veriyle yaptığı anlamına gelir; geleceği önceden görmez.</li>
+                                <li><b>1.00 çizgisi basit kontrol modelidir.</b> Bir yapay zekâ modelinin işe yaraması için bu çizginin solunda (1.00'in altında) kalması gerekir.</li>
+                                <li><b>Yeşil çubuk daha az hata demektir.</b> Örneğin 0.85 değeri, modelin kontrol modeline göre %15 daha isabetli tahmin yaptığını gösterir.</li>
+                                <li><b>Geleceği görme sızıntısı yoktur.</b> Tüm skorlar yalnızca geçmiş verilerle adım adım (walk-forward) üretilmiştir.</li>
                             </ul>
                         """)
+
+                with st.expander("Sadeleştirilmiş denetim özetini göster"):
+                    detay = d_secili.copy()
+                    detay["Model"] = detay[model_kol].map(lambda x: model_adi(str(x)))
+                    detay["Durum"] = np.where(detay[oran_kol] < 1.0, "Referansı Geçti", "Geride Kaldı")
+                    goster_kols = ["Model"]
+                    kol_cfg = {
+                        "Model": st.column_config.TextColumn("Tahmin Modeli"),
+                        oran_kol: st.column_config.NumberColumn("Referansa Göre Hata Oranı", format="%.3f"),
+                        "Durum": st.column_config.TextColumn("Sonuç"),
+                    }
+                    if ufuk_kol:
+                        goster_kols.append(ufuk_kol)
+                        kol_cfg[ufuk_kol] = st.column_config.NumberColumn("Ufuk (Ay)", format="%d ay")
+                    goster_kols.append(oran_kol)
+                    if p_kol:
+                        detay[p_kol] = pd.to_numeric(detay[p_kol], errors="coerce")
+                        goster_kols.append(p_kol)
+                        kol_cfg[p_kol] = st.column_config.NumberColumn("DM p-Değeri", format="%.4f")
+                    goster_kols.append("Durum")
+                    detay = detay[goster_kols].sort_values(oran_kol)
+                    tablo_goster(detay, kol_cfg, yukseklik=360)
             else:
                 with st.container(border=True):
                     bos_durum("Özet çıkarılamadı", "Tabloda model ve ar1_e_oran sütunları bulunamadı; ayrıntılar aşağıdaki tabloda.")
-
-            with st.expander("Tüm denetim tablosunu göster", expanded=not (model_kol and oran_kol)):
-                tablo_goster(tah_ozet, yukseklik=420)
+                with st.expander("Ham denetim tablosunu göster", expanded=True):
+                    tablo_goster(tah_ozet, yukseklik=420)
 
     # =========================================================================
-    # SAYFA 7: ABC ANALİZİ & RAPOR  (Kalıp: Analytics / Reporting)
+    # SAYFA 7: ABC ANALİZİ & RAPOR
     # =========================================================================
     elif sayfa == "ABC Analizi & Rapor":
         with st.container(border=True):

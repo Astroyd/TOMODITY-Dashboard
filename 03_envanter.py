@@ -1,4 +1,5 @@
 """
+TOMODITY — Envanter Veritabanı Kurulumu (Doğal Kauçuk, Alüminyum, Bakır)
 """
 
 import sqlite3
@@ -10,23 +11,24 @@ import pandas as pd
 DB = Path("data/envanter.db")
 FIYAT_CSV = Path("data/fiyatlar.csv")
 SEED = 42
-SIM_AY = 120  #(10 yıl simüle etmek istiyom)
-
-
-
-
+TUKETIM_BASLANGIC = "2015-01-01"  # 2015-2019 kalibrasyon + 2020+ test döneminin tamamını kapsar
 
 # ---------------------------------------------------------------------------
+# World Bank Pink Sheet birimleri:
+#   - Rubber, RSS3 : $/kg -> birim_carpan=1000 ($/ton)
+#   - Aluminum     : $/mt -> birim_carpan=1    ($/ton)
+#   - Copper       : $/mt -> birim_carpan=1    ($/ton)
+# ---------------------------------------------------------------------------
 HAMMADDELER = {
-    "pamuk": dict(ad="Pamuk", birim_carpan=1000, aylik_tuketim=50,
-                  tuketim_cv=0.15, mevsim_genlik=0.10, siparis_maliyeti=500,
-                  tutma_orani=0.20, tedarik_suresi_ay=1),
+    "kaucuk": dict(ad="Doğal Kauçuk", birim_carpan=1000, aylik_tuketim=50,
+                   tuketim_cv=0.14, mevsim_genlik=0.06, siparis_maliyeti=500,
+                   tutma_orani=0.18, tedarik_suresi_ay=1),
     "aluminyum": dict(ad="Alüminyum", birim_carpan=1, aylik_tuketim=80,
                       tuketim_cv=0.12, mevsim_genlik=0.03, siparis_maliyeti=500,
                       tutma_orani=0.15, tedarik_suresi_ay=1),
-    "bugday": dict(ad="Buğday", birim_carpan=1, aylik_tuketim=400,
-                   tuketim_cv=0.15, mevsim_genlik=0.08, siparis_maliyeti=300,
-                   tutma_orani=0.18, tedarik_suresi_ay=1),
+    "bakir": dict(ad="Bakır", birim_carpan=1, aylik_tuketim=30,
+                  tuketim_cv=0.12, mevsim_genlik=0.04, siparis_maliyeti=500,
+                  tutma_orani=0.15, tedarik_suresi_ay=1),
 }
 Z_HIZMET = 1.65  # %95 hizmet düzeyi
 
@@ -63,8 +65,23 @@ CREATE TABLE IF NOT EXISTS stok_seviye (
 """
 
 
+def eski_hammaddeleri_temizle(con):
+    """Artık portföyde olmayan eski hammaddeleri (pamuk, bugday vb.) tüm tablolardan siler."""
+    aktifler = list(HAMMADDELER.keys())
+    yer_tutucu = ",".join("?" for _ in aktifler)
+    mevcut_tablolar = {
+        r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    for tablo in ["fiyat", "tuketim", "siparis", "stok_seviye", "tahmin", "sim_stok", "sim_siparis"]:
+        if tablo in mevcut_tablolar:
+            con.execute(f"DELETE FROM {tablo} WHERE hammadde_id NOT IN ({yer_tutucu})", aktifler)
+    if "hammadde" in mevcut_tablolar:
+        con.execute(f"DELETE FROM hammadde WHERE id NOT IN ({yer_tutucu})", aktifler)
+
+
 def kur(con):
     con.executescript(SEMA)
+    eski_hammaddeleri_temizle(con)
     for hid, p in HAMMADDELER.items():
         con.execute(
             "INSERT OR REPLACE INTO hammadde VALUES (?,?,?,?,?,?)",
@@ -75,9 +92,11 @@ def kur(con):
 
 def fiyat_yukle(con):
     df = pd.read_csv(FIYAT_CSV, parse_dates=["tarih"])
+    con.execute("DELETE FROM fiyat")
     satirlar = []
     for hid, p in HAMMADDELER.items():
         if hid not in df.columns:
+            print(f"UYARI: {FIYAT_CSV} içinde '{hid}' sütunu yok.")
             continue
         s = df[["tarih", hid]].dropna()
         for t, v in zip(s["tarih"], s[hid]):
@@ -86,10 +105,15 @@ def fiyat_yukle(con):
 
 
 def tuketim_simule(con):
-    """Aylık tüketim = ortalama x mevsimsellik x rastgele gürültü."""
+    """Tüm aktif hammaddeler için 2015-01-01'den bugüne hizalı aylık tüketim üretir."""
     rng = np.random.default_rng(SEED)
     tarihler = pd.read_sql("SELECT DISTINCT tarih FROM fiyat ORDER BY tarih", con)["tarih"]
-    tarihler = pd.to_datetime(tarihler).iloc[-SIM_AY:]
+    tarihler = pd.to_datetime(tarihler)
+    tarihler = tarihler[tarihler >= TUKETIM_BASLANGIC]
+
+    # Eski çalıştırmalardan kalan tarih uyumsuz tüketim satırlarını temizle
+    con.execute("DELETE FROM tuketim")
+
     satirlar = []
     for hid, p in HAMMADDELER.items():
         for t in tarihler:
@@ -129,7 +153,6 @@ def envanter_parametreleri(con):
         ))
 
     tablo = pd.DataFrame(sonuc)
-    # ABC: yıllık harcamaya göre kümülatif pay (A: ilk %80, B: sonraki %15, C: kalan)
     tablo = tablo.sort_values("yillik_harcama_usd", ascending=False).reset_index(drop=True)
     pay = tablo["yillik_harcama_usd"].cumsum() / tablo["yillik_harcama_usd"].sum()
     onceki = pay.shift(fill_value=0)

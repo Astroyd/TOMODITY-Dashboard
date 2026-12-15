@@ -1,7 +1,8 @@
 """
+TOMODITY — World Bank CMO Aylık Emtia Fiyat Verisi Hazırlama
+Doğal Kauçuk (Rubber, RSS3 — $/kg), Alüminyum ($/mt) ve Bakır ($/mt) serilerini çeker.
 """
 
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -10,22 +11,24 @@ DATA_DIR = Path("data")
 GIRDI = DATA_DIR / "CMO-Historical-Data-Monthly.xlsx"
 CIKTI = DATA_DIR / "fiyatlar.csv"
 
-
-
 HAMMADDELER = {
-    "pamuk": ["cotton"],
+    "kaucuk": ["rubber"],
     "aluminyum": ["aluminum", "aluminium"],
-    "bugday": ["wheat"],
+    "bakir": ["copper"],
 }
-# Buğdayda birden fazla seri var
-TERCIH = {"bugday": ["hrw", "us"]}
+
+# Rubber, RSS3 serisi 1960'tan bugüne kesintisizdir (TSR20 1999'da başlar).
+# İkisi de $/kg cinsindendir.
+TERCIH = {
+    "kaucuk": ["rss3", "tsr20"],
+}
 
 
 def baslik_satirini_bul(ham: pd.DataFrame) -> int:
-    """İçinde 'cotton' geçen satır, sütun adlarının olduğu satırdır."""
+    """İçinde 'rubber' ve 'copper' geçen satır, sütun adlarının olduğu satırdır."""
     for i in range(min(15, len(ham))):
         satir = " ".join(str(x).lower() for x in ham.iloc[i].values)
-        if "cotton" in satir and "wheat" in satir:
+        if "rubber" in satir and "copper" in satir:
             return i
     raise ValueError("Sütun adlarının olduğu satır bulunamadı. Excel yapısı değişmiş olabilir.")
 

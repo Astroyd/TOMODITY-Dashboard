@@ -1,6 +1,6 @@
 """
 TOMODITY — Bulut Otomatik Veri & FinBERT Haber Güncelleyici
-GitHub Actions tarafından günlük olarak çalıştırılır.
+GitHub Actions tarafından günlük olarak çalıştırılır (Doğal Kauçuk, Alüminyum, Bakır).
 """
 
 import urllib.request
@@ -14,7 +14,7 @@ CANLI_HABER_CSV = Path("data/canli_haberler.csv")
 HABER_ENDEKS_CSV = Path("data/haber_endeksleri.csv")
 
 RSS_SORGULARI = {
-    "pamuk": "cotton+price+harvest+textile+commodities",
+    "kaucuk": "natural+rubber+price+SICOM+tire+commodities",
     "aluminyum": "aluminum+price+LME+smelter+commodities",
     "bakir": "copper+price+LME+mining+commodities",
 }
@@ -22,7 +22,8 @@ RSS_SORGULARI = {
 ARZ_SOKU_TERIMLERI = [
     "shortage", "deficit", "strike", "drought", "ban", "sanctions",
     "disruption", "curb", "tariff", "smelter closure", "tight supply",
-    "low inventory", "cut", "war", "flood", "frost"
+    "low inventory", "cut", "war", "flood", "frost",
+    "monsoon", "tapping", "leaf disease", "rain"
 ]
 BOLLUK_TERIMLERI = [
     "surplus", "bumper", "record harvest", "glut", "slump", "recession",

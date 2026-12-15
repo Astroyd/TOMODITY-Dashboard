@@ -1,7 +1,7 @@
 r"""
 Adım 22 - PLS Faktör Sıkıştırma, Kantil Regresyon ve Olasılık Tabanlı Walk-Forward Motoru
 ------------------------------------------------------------------------------------------
-Yeni Modeller:
+Yeni Modeller (Doğal Kauçuk, Alüminyum, Bakır):
   1) pls_makro        : Tüm makro, ikame, haber ve gelişmiş (Çin M2, EOM, asimetri)
                         sinyalleri 2 gizli PLS faktörüne sıkıştırır (gürültü filtresi).
   2) kantil_asimetrik : %50 (Medyan) + %75 (Üst Kuyruk) QuantileRegressor ve L2 Lojistik
@@ -20,9 +20,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.cross_decomposition import PLSRegression
-from sklearn.linear_model import LogisticRegression, QuantileRegressor, RidgeCV
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.preprocessing import RobustScaler, StandardScaler
+from sklearn.linear_model import LogisticRegression, QuantileRegressor
+from sklearn.preprocessing import RobustScaler
 
 warnings.filterwarnings("ignore")
 
@@ -37,9 +36,8 @@ HORIZONLAR = [1, 3, 6]
 SOK_BAS, SOK_BIT = "2021-06-01", "2023-06-01"
 
 MALIYET_SEPETI = {
-    "pamuk": {"petrol_brent": 0.35, "soya": 0.25, "misir": 0.20, "ure": 0.20},
+    "kaucuk": {"petrol_brent": 0.55, "dogalgaz_ab": 0.20, "bakir": 0.15, "aluminyum": 0.10},
     "aluminyum": {"dogalgaz_ab": 0.30, "komur": 0.30, "petrol_brent": 0.20, "bakir": 0.20},
-    "bugday": {"misir": 0.35, "soya": 0.25, "ure": 0.25, "petrol_brent": 0.15},
     "bakir": {"petrol_brent": 0.40, "dogalgaz_ab": 0.30, "komur": 0.30},
 }
 
@@ -53,7 +51,6 @@ def ozellik_matrisi_uret(
 ) -> pd.DataFrame:
     lp = np.log(fiyat)
     r1 = lp.diff()
-    vol6 = r1.rolling(6, min_periods=3).std().clip(lower=0.01)
     vol12 = r1.rolling(12, min_periods=6).std().clip(lower=0.01)
 
     s = pd.DataFrame(index=fiyat.index)
@@ -79,9 +76,9 @@ def ozellik_matrisi_uret(
         s["cost_spread_z"] = (maliyet_z - (lp - ma60) / sd60).clip(-3.0, 3.0)
         s["maliyet_ivme3"] = maliyet_z.diff(3).clip(-3.0, 3.0)
 
-    # İkame rasyosu
+    # İkame rasyosu (Doğal Kauçuk -> Sentetik kauçuk/Brent Petrol bağı)
     if not dis.empty:
-        ikame_map = {"aluminyum": "bakir", "bakir": "misir", "pamuk": "petrol_brent"}
+        ikame_map = {"aluminyum": "bakir", "bakir": "misir", "kaucuk": "petrol_brent"}
         ref_col = ikame_map.get(hid)
         if ref_col in dis.columns:
             r_ser = np.log(dis[ref_col].reindex(lp.index) / fiyat).ffill()
@@ -123,7 +120,6 @@ def walk_forward_pls_kantil(
     X_tum = ozellik_matrisi_uret(fiyat, dis, haber, gelismis, hid)
     y = lp.shift(-h) - lp
 
-    # Mevcut şampiyonların tahminlerini super_hibrit için eşle
     mt_sub = mevcut_tahmin[(mevcut_tahmin["hammadde_id"] == hid) & (mevcut_tahmin["ufuk"] == h)]
     w_mevcut = mt_sub.pivot(index="tarih", columns="model", values="tahmin_log_degisim").reindex(fiyat.index)
 
@@ -142,7 +138,6 @@ def walk_forward_pls_kantil(
         if tr_bitis < 72:
             continue
 
-        # i anında dolu olan ve eğitimde yeterli verisi bulunan sütunları dinamik seç
         aktif_cols = [
             c for c in X_tum.columns
             if pd.notna(X_tum.iloc[i][c]) and X_tum[c].iloc[:tr_bitis].notna().sum() >= 60
@@ -157,7 +152,6 @@ def walk_forward_pls_kantil(
             continue
 
         Xe_ok, ye_ok = Xe.loc[ok], ye.loc[ok]
-        # Sıfır varyanslı sütunları çıkar
         aktif_cols = [c for c in aktif_cols if Xe_ok[c].std() > 1e-6]
         Xe_ok = Xe_ok[aktif_cols]
         x_now = X_tum[aktif_cols].iloc[[i]]
@@ -172,7 +166,6 @@ def walk_forward_pls_kantil(
         pls.fit(X_tr_sc, ye_ok.values)
         pred_pls = float(np.ravel(pls.predict(X_now_sc))[0])
 
-        # PLS'in aşırı uç tahminlerini eğitim dağılımına kırp (sızıntısız)
         y_sd = float(ye_ok.std())
         pred_pls = float(np.clip(pred_pls, -2.5 * y_sd, 2.5 * y_sd))
 
@@ -191,19 +184,16 @@ def walk_forward_pls_kantil(
             clf.fit(X_tr_sc, y_bin)
             prob_up = float(clf.predict_proba(X_now_sc)[0, 1])
 
-            # Yukarı yön olasılığı yüksekse (%55+) üst kantile yaklaş, değilse medyanda kal
             ust_agirlik = float(np.clip((prob_up - 0.50) * 1.5, 0.0, 0.45))
             pred_kantil = (1.0 - ust_agirlik) * p50 + ust_agirlik * p75
             pred_kantil = float(np.clip(pred_kantil, -2.5 * y_sd, 2.5 * y_sd))
         except Exception:
             pred_kantil = pred_pls
-            prob_up = 0.5
 
-        # 3) Super Hibrit (Yalnızca olgunlaşmış geçmiş test/eğitim hatalarına göre Ters-MSE)
+        # 3) Super Hibrit (Olgunlaşmış geçmiş hatalara göre Ters-MSE)
         p_qy = float(w_mevcut["quant_yon_hibrit"].iloc[i]) if ("quant_yon_hibrit" in w_mevcut.columns and pd.notna(w_mevcut["quant_yon_hibrit"].iloc[i])) else pred_pls
         p_hab = float(w_mevcut["haber_hibrit"].iloc[i]) if ("haber_hibrit" in w_mevcut.columns and pd.notna(w_mevcut["haber_hibrit"].iloc[i])) else pred_pls
 
-        # Olgunlaşmış (i - h ve öncesi) hataları kullan (kesinlikle sızıntısız)
         if len(pls_gecmis_hatalar) >= 18 + h:
             m_pls = float(np.mean(pls_gecmis_hatalar[:-h][-36:])) + 1e-6
             m_qy = float(np.mean(qy_gecmis_hatalar[:-h][-36:])) + 1e-6

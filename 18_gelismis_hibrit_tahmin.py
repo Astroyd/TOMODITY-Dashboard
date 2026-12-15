@@ -1,6 +1,6 @@
 r"""
-Adım 18 (Eğitim-İçi Ters-MSE Haber Ağırlıklı ve Sızıntısız Sürüm)
------------------------------------------------------------------
+Adım 18 (Eğitim-İçi Ters-MSE Haber Ağırlıklı ve Sızıntısız Sürüm — Doğal Kauçuk, Alüminyum, Bakır)
+---------------------------------------------------------------------------------------------------
 1) Elle verilmiş sabit ağırlıklar kaldırılmıştır.
 2) 'haber_hibrit' modeli, sayısal tahmin ile haber tahminini birleştirirken
    sabit 0.50/0.50 yerine yalnızca eğitim penceresindeki (<= tr_bitis)
@@ -32,17 +32,15 @@ HORIZONLAR = [1, 3, 6]
 SOK_BAS, SOK_BIT = "2021-06-01", "2023-06-01"
 
 MALIYET_SEPETI = {
-    "pamuk": {"petrol_brent": 0.35, "soya": 0.25, "misir": 0.20, "ure": 0.20},
+    "kaucuk": {"petrol_brent": 0.55, "dogalgaz_ab": 0.20, "bakir": 0.15, "aluminyum": 0.10},
     "aluminyum": {"dogalgaz_ab": 0.30, "komur": 0.30, "petrol_brent": 0.20, "bakir": 0.20},
-    "bugday": {"misir": 0.35, "soya": 0.25, "ure": 0.25, "petrol_brent": 0.15},
     "bakir": {"petrol_brent": 0.35, "dogalgaz_ab": 0.25, "komur": 0.20, "aluminyum": 0.20},
 }
 
 ALAKALI_DIS = {
-    "pamuk": ["petrol_brent", "misir", "soya", "ure"],
+    "kaucuk": ["petrol_brent", "dogalgaz_ab", "bakir", "aluminyum"],
     "aluminyum": ["petrol_brent", "dogalgaz_ab", "komur", "bakir"],
-    "bugday": ["misir", "soya", "petrol_brent", "ure"],
-    "bakir": ["petrol_brent", "dogalgaz_ab", "komur"],
+    "bakir": ["petrol_brent", "dogalgaz_ab", "komur", "aluminyum"],
 }
 
 
@@ -91,7 +89,10 @@ def cot_aylik_ozet_uret(aylik_index: pd.DatetimeIndex) -> pd.DataFrame:
         direction="backward", allow_exact_matches=True,
     ).set_index("ay_basi")
 
-    eslesme = {"pamuk": "pamuk", "bakir": "bakir", "aluminyum": "bakir"}
+    # Doğal kauçuk CFTC COT kapsamında değildir; petrol COT varsa onu, yoksa küresel sanayi göstergesi bakırı kullanır.
+    kaucuk_cot = "petrol" if "petrol_mm_net_pct" in m.columns else "bakir"
+    eslesme = {"kaucuk": kaucuk_cot, "bakir": "bakir", "aluminyum": "bakir"}
+
     for hid, cot_ad in eslesme.items():
         mm_col = f"{cot_ad}_mm_net_pct"
         pr_col = f"{cot_ad}_prod_net_pct"
@@ -160,23 +161,17 @@ def finansal_sinyaller(fiyat: pd.Series, dis: pd.DataFrame, hid: str, h: int) ->
             mu_r = cu_al.rolling(60, min_periods=24).mean()
             sd_r = cu_al.rolling(60, min_periods=24).std().replace(0, np.nan)
             s["ikame_rasyo_z"] = ((cu_al - mu_r) / sd_r).clip(-3.0, 3.0)
-        elif hid == "bugday" and "misir" in dis.columns:
-            w_corn = np.log(fiyat / dis["misir"].reindex(fiyat.index)).ffill()
-            mu_r = w_corn.rolling(60, min_periods=24).mean()
-            sd_r = w_corn.rolling(60, min_periods=24).std().replace(0, np.nan)
-            s["ikame_rasyo_z"] = ((w_corn - mu_r) / sd_r).clip(-3.0, 3.0)
-        elif hid == "pamuk" and "petrol_brent" in dis.columns:
-            cot_oil = np.log(fiyat / dis["petrol_brent"].reindex(fiyat.index)).ffill()
-            mu_r = cot_oil.rolling(60, min_periods=24).mean()
-            sd_r = cot_oil.rolling(60, min_periods=24).std().replace(0, np.nan)
-            s["ikame_rasyo_z"] = ((cot_oil - mu_r) / sd_r).clip(-3.0, 3.0)
+        elif hid == "kaucuk" and "petrol_brent" in dis.columns:
+            # Sentetik kauçuk (bütadien) petrol türevidir: Kauçuk / Brent Petrol ikame rasyosu
+            rub_oil = np.log(fiyat / dis["petrol_brent"].reindex(fiyat.index)).ffill()
+            mu_r = rub_oil.rolling(60, min_periods=24).mean()
+            sd_r = rub_oil.rolling(60, min_periods=24).std().replace(0, np.nan)
+            s["ikame_rasyo_z"] = ((rub_oil - mu_r) / sd_r).clip(-3.0, 3.0)
         elif hid == "bakir" and "petrol_brent" in dis.columns:
             cu_oil = np.log(fiyat / dis["petrol_brent"].reindex(fiyat.index)).ffill()
             mu_r = cu_oil.rolling(60, min_periods=24).mean()
             sd_r = cu_oil.rolling(60, min_periods=24).std().replace(0, np.nan)
             s["ikame_rasyo_z"] = ((cu_oil - mu_r) / sd_r).clip(-3.0, 3.0)
-
-    
 
     ma3 = lp.rolling(3).mean()
     ma12 = lp.rolling(12).mean()
@@ -333,7 +328,6 @@ def walk_forward_durust(
         if not S_haber.empty:
             mevcut_h_cols = [c for c in S_haber.columns if pd.notna(S_haber.iloc[i][c])]
             if mevcut_h_cols:
-                # Haber özellikleri + temel maliyet/trend sinyallerini birlikte RidgeCV'ye ver
                 birlesik_h_df = pd.concat([Xe[["r1_lag", "cost_spread_z", "ikame_rasyo_z", "vol_macd"]], S_haber[mevcut_h_cols].iloc[:tr_bitis]], axis=1)
                 ok_hab = birlesik_h_df.notna().all(axis=1) & ye.notna()
                 if ok_hab.sum() >= 48:
@@ -345,7 +339,6 @@ def walk_forward_durust(
                     r_hab.fit(Xh_tr_sc, ye.loc[ok_hab].values)
                     pred_haber_ridge = float(r_hab.predict(xh_now_sc)[0])
 
-                    # Son 36 eğitim ayındaki hata varyanslarına göre otomatik ağırlık (Inverse-MSE)
                     son_k = min(36, int(ok_hab.sum()))
                     mse_hab = float(np.mean((ye.loc[ok_hab].values[-son_k:] - r_hab.predict(Xh_tr_sc[-son_k:])) ** 2)) + 1e-6
                     mse_say = float(np.mean((ye_ok.values[-son_k:] - ridge_m.predict(Xr_sc[-son_k:])) ** 2)) + 1e-6
@@ -416,7 +409,8 @@ def performans_ozeti(con) -> pd.DataFrame:
     aday_modeller = [
         "ar1_working", "ridge", "gbm", "mr_maliyet",
         "ridge_dis", "hibrit_ridge", "hibrit_ensemble",
-        "quant_yon_hibrit", "haber_hibrit"
+        "quant_yon_hibrit", "haber_hibrit",
+        "pls_makro", "super_hibrit", "auto_pilot",
     ]
     satirlar = []
 
@@ -482,14 +476,16 @@ def main():
                 yeni_tahminler.append(t_df)
 
         yeni_df = pd.concat(yeni_tahminler, ignore_index=True)
-        silinecek = ("ar1_working", "mr_maliyet", "ridge_dis", "hibrit_ensemble", "quant_yon_hibrit", "haber_hibrit")
-        con.execute(f"DELETE FROM tahmin WHERE model IN {silinecek}")
-        con.execute("DELETE FROM tahmin WHERE ufuk = 6 AND model = 'naif'")
-        guncel_ek = yeni_df[
-            yeni_df["model"].isin(silinecek)
-            | ((yeni_df["ufuk"] == 6) & (yeni_df["model"] == "naif"))
-        ]
-        guncel_ek.to_sql("tahmin", con, if_exists="append", index=False)
+        silinecek = (
+            "naif", "ar1_working", "mr_maliyet", "ridge_dis",
+            "hibrit_ensemble", "quant_yon_hibrit", "haber_hibrit",
+        )
+        tablo_var = con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='tahmin'").fetchone()
+        if tablo_var:
+            yer = ",".join("?" for _ in silinecek)
+            con.execute(f"DELETE FROM tahmin WHERE model IN ({yer})", silinecek)
+
+        yeni_df.to_sql("tahmin", con, if_exists="append", index=False)
         ozet_tablo = performans_ozeti(con)
 
     ozet_tablo.to_csv(CIKTI_CSV, index=False)
