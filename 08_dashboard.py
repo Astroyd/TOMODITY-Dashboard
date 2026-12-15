@@ -1,18 +1,25 @@
 r"""
 TOMODITY — Predictive Commodity Intelligence // Satın Alma ve Envanter Karar Destek Sistemi
 -------------------------------------------------------------------------------------------
-Tasarım Dili: Deep Navy & Brushed Gold Bento Grid Mimari
-Renk Paleti: #091224 (Zemin), #0f1c34 (Bento Kart), #e5c158 (Altın), #10b981 (Zümrüt), #ef4444 (Mercan)
+Tasarım dili : Deep Navy & Brushed Gold
+Renk paleti  : #091224 (zemin, %60) · #0f1c34 (kart, %30) · #e5c158 (altın vurgu, %10)
+               Zümrüt / mercan yalnızca anlam taşıdığı yerde (iyi / kötü) kullanılır.
+Tipografi    : Inter (arayüz) + Newsreader (sayfa başlığı ve büyük rakamlar), 3 ağırlık: 400 / 500 / 600
 
 Çalıştırmak için:
     & c:\python315\python.exe -m streamlit run 08_dashboard.py
+
+Koyu temanın tablolara ve girdilere de uygulanması için config.toml dosyasını
+proje klasöründeki  .streamlit/config.toml  yoluna koyun.
 """
 
 import io
+import re
 import sqlite3
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +29,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 # ---------------------------------------------------------------------------
-# 1. SAYFA YAPILANDIRMASI VE TOMODITY DEEP NAVY & GOLD CSS MİMARİSİ
+# 1. SAYFA YAPILANDIRMASI VE TASARIM SİSTEMİ (CSS)
 # ---------------------------------------------------------------------------
 
 LOGO_PATH = Path("assets/tomodity_logo.jpeg")
@@ -36,358 +43,416 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap');
 
     :root {
-        --bg-main: #091224;                         /* Logo zemin laciverti */
-        --bg-card: #0f1c34;                         /* Bento kart laciverti */
-        --bg-card-hover: #142544;
-        --bg-pill: #182b4d;
-        --border-subtle: rgba(212, 175, 55, 0.16);  /* İnce altın kenarlık */
-        --text-primary: #f8fafc;
-        --text-secondary: #94a3b8;
-        --text-muted: #64748b;
-        --gold: #e5c158;                            /* Fırçalanmış altın vurgu */
-        --gold-bg: rgba(229, 193, 88, 0.14);
-        --emerald: #10b981;                         /* Pozitif kâr göstergesi */
-        --emerald-bg: rgba(16, 185, 129, 0.14);
-        --crimson: #ef4444;
-        --crimson-bg: rgba(239, 68, 68, 0.14);
-        --amber: #f59e0b;
-        --blue: #3b82f6;
+        /* Yüzeyler: zemin (L0) → kart (L1) → yükseltilmiş (L2) */
+        --bg-canvas: #091224;
+        --bg-sidebar: #070e1c;
+        --bg-card: #0f1c34;
+        --bg-raised: #142544;
+        --bg-track: #1b2e50;
+
+        /* Kenarlıklar */
+        --line: rgba(229, 193, 88, 0.14);
+        --line-strong: rgba(229, 193, 88, 0.34);
+        --line-neutral: rgba(148, 163, 184, 0.16);
+
+        /* Metin (kart üzerinde en az 4.5:1 kontrast) */
+        --text: #f8fafc;
+        --text-2: #b4c0d4;
+        --text-3: #8494ad;
+
+        /* Vurgu ve anlam renkleri */
+        --gold: #e5c158;
+        --gold-soft: rgba(229, 193, 88, 0.10);
+        --pos: #34d399;
+        --neg: #f87171;
+        --slate: #7c93b8;
+
+        --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+
+        --r-card: 12px;
+        --r-ctl: 8px;
+        --r-bar: 4px;
     }
 
-    /* Ana Sayfa Zemini */
-    html, body, .stApp {
-        background-color: var(--bg-main) !important;
-        color: var(--text-primary) !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    /* ---------- Zemin ve genel yapı ---------- */
+    html, body, .stApp, [data-testid="stAppViewContainer"] {
+        background-color: var(--bg-canvas) !important;
+        color: var(--text) !important;
+        font-family: var(--font-ui) !important;
     }
-
-    /* Sol Menü (Tomodity Deep Navy Sidebar) */
-    section[data-testid="stSidebar"] {
-        background-color: #070e1c !important;
-        border-right: 1px solid rgba(212, 175, 55, 0.18) !important;
+    .block-container {
+        max-width: 1440px;
+        padding: 32px 40px 64px 40px !important;
     }
-
-    .brand-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 4px 2px 14px 2px;
-        border-bottom: 1px solid rgba(212, 175, 55, 0.18);
-        margin-bottom: 14px;
-    }
-    .brand-left {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-    .brand-logo {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        font-size: 0.95rem;
-    }
-    .brand-name {
-        font-size: 1.05rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-    }
-
-    /* Sol Menü Radyo Butonları */
-    div[role="radiogroup"] {
-        gap: 4px !important;
-    }
-    div[role="radiogroup"] > label {
-        background-color: transparent !important;
-        border-radius: 10px !important;
-        padding: 9px 12px !important;
-        transition: all 0.15s ease;
-        border: 1px solid transparent !important;
-    }
-    div[role="radiogroup"] > label:hover {
-        background-color: rgba(229, 193, 88, 0.06) !important;
-    }
-    div[role="radiogroup"] > label[data-checked="true"] {
-        background-color: #132340 !important;
-        border: 1px solid rgba(229, 193, 88, 0.35) !important;
-    }
-    div[role="radiogroup"] > label > div:first-child {
+    header[data-testid="stHeader"] { background: transparent !important; }
+    #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"] {
         display: none !important;
     }
-    div[role="radiogroup"] label p {
-        font-size: 0.86rem !important;
-        font-weight: 500 !important;
-        color: #e2e8f0 !important;
+    div[data-testid="stHorizontalBlock"] { gap: 16px !important; }
+    div[data-testid="stVerticalBlock"] { gap: 16px; }
+
+    :focus-visible {
+        outline: 2px solid var(--gold) !important;
+        outline-offset: 2px !important;
     }
 
-    .sb-divider {
-        font-size: 0.70rem;
-        font-weight: 600;
-        color: var(--text-muted) !important;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        margin: 20px 0 8px 4px;
-    }
-
-    /* Üst Başlık ve Sağ Hap Filtreler */
-    .top-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 22px;
-    }
-    .top-title {
-        font-size: 1.65rem;
-        font-weight: 600;
-        color: #ffffff;
-        letter-spacing: -0.03em;
-        margin: 0;
-    }
-    .top-pills {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-    }
-    .top-pill {
-        background-color: #0f1c34;
-        border: 1px solid rgba(212, 175, 55, 0.22);
-        color: #cbd5e1;
-        padding: 7px 14px;
-        border-radius: 999px;
-        font-size: 0.80rem;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .top-pill b {
-        color: #e5c158;
-        font-weight: 600;
-    }
-
-    /* Bento KPI Kartları (Üst 5'li Satır) */
-    .bento-kpi {
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
-        padding: 18px 20px;
-        height: 132px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        margin-bottom: 16px;
-    }
-    .bento-kpi-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    .bento-kpi-label {
-        font-size: 0.82rem;
-        color: var(--text-secondary);
-        font-weight: 400;
-    }
-    .pill-badge {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 600;
-        padding: 3px 8px;
-        border-radius: 6px;
-    }
-    .pill-pos {
-        background-color: var(--emerald-bg);
-        color: var(--emerald);
-    }
-    .pill-neg {
-        background-color: var(--crimson-bg);
-        color: var(--crimson);
-    }
-    .pill-neu {
-        background-color: var(--gold-bg);
-        color: var(--gold);
-    }
-    .bento-kpi-val {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 1.60rem;
-        font-weight: 600;
-        color: #ffffff;
-        letter-spacing: -0.03em;
-        margin: 4px 0;
-    }
-    .bento-kpi-foot {
-        font-size: 0.76rem;
-        color: var(--text-muted);
-    }
-
-    /* Streamlit Container'larını Bento Karta Dönüştür */
+    /* ---------- Kartlar (HTML kartları ve Streamlit container'ları aynı yüzey) ---------- */
+    .t-card,
     div[data-testid="stVerticalBlockBorderWrapper"] {
         background-color: var(--bg-card) !important;
-        border: 1px solid var(--border-subtle) !important;
-        border-radius: 16px !important;
-        padding: 18px 20px !important;
-        box-shadow: none !important;
-        margin-bottom: 16px !important;
+        border: 1px solid var(--line) !important;
+        border-radius: var(--r-card) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+    }
+    .t-card { padding: 24px; }
+    div[data-testid="stVerticalBlockBorderWrapper"] { padding: 24px !important; }
+
+    .card-head { margin-bottom: 16px; }
+    .card-title {
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.25;
+        color: var(--text);
+        margin: 0;
+    }
+    .card-sub {
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--text-3);
+        margin: 4px 0 0 0;
     }
 
-    .bento-head {
+    /* ---------- Sayfa başlığı ---------- */
+    .page-head {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
-        margin-bottom: 12px;
-    }
-    .bento-title {
-        font-size: 0.95rem;
-        font-weight: 500;
-        color: var(--text-secondary);
-        margin-bottom: 4px;
-    }
-    .bento-sub {
-        font-size: 0.80rem;
-        color: var(--text-muted);
-    }
-    .bento-big-metrics {
-        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
         gap: 24px;
-        align-items: baseline;
+        padding-bottom: 24px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--line-neutral);
     }
-    .bento-big-item {
-        text-align: right;
+    div[data-testid="stMarkdownContainer"] .page-title {
+        font-family: var(--font-display);
+        font-size: 2rem;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        color: var(--text);
+        margin: 0;
+        padding: 0;
     }
-    .bento-big-label {
+    .page-desc {
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--text-2);
+        margin: 8px 0 0 0;
+        max-width: 65ch;
+    }
+    .page-meta { display: flex; gap: 24px; margin: 0; flex-wrap: wrap; }
+    .page-meta > div { padding-left: 24px; border-left: 1px solid var(--line-neutral); }
+    .page-meta > div:first-child { padding-left: 0; border-left: 0; }
+    .page-meta dt { font-size: 0.75rem; line-height: 1.4; color: var(--text-3); margin: 0; font-weight: 400; }
+    .page-meta dd { font-size: 0.875rem; line-height: 1.5; color: var(--text); margin: 2px 0 0 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    /* ---------- Sol menü ---------- */
+    section[data-testid="stSidebar"] {
+        background-color: var(--bg-sidebar) !important;
+        border-right: 1px solid var(--line) !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
+        font-size: 0.875rem !important;
+        color: var(--text-2) !important;
+        font-weight: 400 !important;
+    }
+    .brand-header {
+        display: flex; align-items: center; gap: 12px;
+        padding: 8px 4px 16px 4px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 16px;
+    }
+    .brand-logo {
+        width: 32px; height: 32px; border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 600; font-size: 1rem;
+    }
+    .brand-name { font-size: 1rem; font-weight: 600; letter-spacing: 0.04em; }
+    .sb-divider-line { border-bottom: 1px solid var(--line); margin: 8px 0 16px 0; }
+    .sb-section {
         font-size: 0.75rem;
-        color: var(--text-secondary);
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 6px;
-        margin-bottom: 2px;
-    }
-    .dot-green {
-        width: 7px; height: 7px; border-radius: 50%; background-color: var(--gold); display: inline-block;
-    }
-    .dot-gray {
-        width: 7px; height: 7px; border-radius: 50%; background-color: #64748b; display: inline-block;
-    }
-    .bento-big-val {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 1.55rem;
-        font-weight: 600;
-        color: #ffffff;
-    }
-
-    /* Dot-Matrix Süreç Görseli */
-    .dot-matrix-bar {
-        display: flex;
-        gap: 5px;
-        margin: 22px 0 14px 0;
-        align-items: center;
-    }
-    .dm-dot {
-        height: 8px;
-        flex: 1;
-        border-radius: 999px;
-        background-color: #1e293b;
-    }
-    .dm-dot.active {
-        background-color: var(--gold);
-        box-shadow: 0 0 8px rgba(229, 193, 88, 0.45);
-    }
-    .conv-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 10px;
-        padding-top: 8px;
-    }
-    .conv-item small {
-        display: block;
-        font-size: 0.74rem;
-        color: var(--text-muted);
-        margin-bottom: 3px;
-    }
-    .conv-item span {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.92rem;
-        font-weight: 600;
-        color: #ffffff;
-    }
-
-    /* Yatay Çoklu Kaynak Barı */
-    .Mini-stat-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 12px;
-        margin: 10px 0 18px 0;
-    }
-    .mini-stat-item small {
-        display: block;
-        font-size: 0.72rem;
-        color: var(--text-muted);
-        margin-bottom: 3px;
-    }
-    .mini-stat-item span {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.95rem;
-        font-weight: 600;
-        color: #ffffff;
-    }
-    .stacked-bar {
-        display: flex;
-        height: 8px;
-        border-radius: 999px;
-        overflow: hidden;
-        gap: 3px;
-        margin: 16px 0 18px 0;
-    }
-    .legend-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px 24px;
-    }
-    .legend-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 0.80rem;
-        color: var(--text-secondary);
-    }
-    .legend-row b {
-        font-family: 'JetBrains Mono', monospace;
-        color: #ffffff;
+        line-height: 1.4;
         font-weight: 500;
+        color: var(--text-3);
+        margin: 24px 0 8px 4px;
+    }
+    .sb-foot {
+        font-size: 0.75rem; line-height: 1.4; color: var(--text-3);
+        margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line-neutral);
     }
 
-    /* Minimalist Tablo */
-    .clean-table {
+    section[data-testid="stSidebar"] div[role="radiogroup"] { gap: 4px !important; }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label {
         width: 100%;
-        border-collapse: collapse;
-        margin-top: 8px;
+        background-color: transparent !important;
+        border: 1px solid transparent !important;
+        border-radius: var(--r-ctl) !important;
+        padding: 8px 12px !important;
+        cursor: pointer;
     }
-    .clean-table th {
-        text-align: left;
-        font-size: 0.74rem;
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+        background-color: rgba(229, 193, 88, 0.06) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
+        display: none !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label p {
+        font-size: 0.875rem !important;
+        font-weight: 500 !important;
+        line-height: 1.5 !important;
+        color: var(--text-2) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"] {
+        background-color: var(--bg-raised) !important;
+        border-color: var(--line-strong) !important;
+        box-shadow: inset 3px 0 0 var(--gold) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"] p {
+        color: var(--text) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+        background-color: var(--bg-raised) !important;
+        border-color: var(--line-strong) !important;
+        box-shadow: inset 3px 0 0 var(--gold) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+        color: var(--text) !important;
+    }
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:focus-visible) {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+    }
+
+    /* ---------- Girdiler ve butonlar ---------- */
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="input"],
+    div[data-baseweb="base-input"] {
+        background-color: var(--bg-card) !important;
+        border-color: var(--line-neutral) !important;
+        border-radius: var(--r-ctl) !important;
+    }
+    div[data-testid="stWidgetLabel"] p { font-size: 0.875rem; color: var(--text-2); }
+
+    .stButton > button,
+    .stDownloadButton > button {
+        min-height: 40px;
+        border-radius: var(--r-ctl);
+        font-size: 0.875rem;
         font-weight: 500;
-        color: var(--text-muted);
-        padding: 8px 4px;
-        border-bottom: 1px solid var(--border-subtle);
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--line-strong);
+    }
+    .stButton > button:hover,
+    .stDownloadButton > button:hover {
+        border-color: var(--gold);
+        color: var(--text);
+    }
+    button[data-testid="stBaseButton-primary"],
+    button[kind="primary"] {
+        background-color: var(--gold) !important;
+        border-color: var(--gold) !important;
+    }
+    button[data-testid="stBaseButton-primary"] p,
+    button[kind="primary"] p { color: #091224 !important; font-weight: 600 !important; }
+    button[data-testid="stBaseButton-primary"]:hover,
+    button[kind="primary"]:hover { filter: brightness(1.06); }
+
+    div[data-testid="stDataFrame"] {
+        border: 1px solid var(--line-neutral);
+        border-radius: var(--r-ctl);
+        overflow: hidden;
+    }
+
+    /* ---------- KPI kartı ---------- */
+    .kpi {
+        min-height: 136px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .kpi-label { font-size: 0.875rem; line-height: 1.5; color: var(--text-2); }
+    .kpi-val {
+        font-family: var(--font-display);
+        font-size: 1.75rem;
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--text);
+        font-variant-numeric: lining-nums tabular-nums;
+    }
+    .kpi-foot {
+        display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+        font-size: 0.75rem; line-height: 1.4; color: var(--text-3);
+        margin-top: auto;
+    }
+    .delta { font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .delta.pos { color: var(--pos); }
+    .delta.neg { color: var(--neg); }
+    .delta.neu { color: var(--gold); }
+
+    /* ---------- Karar kartı (ana sayfanın tek vurgusu) ---------- */
+    .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+        padding: 0;
+        overflow: hidden;
+    }
+    .hero-main { padding: 32px; }
+    .hero-side { padding: 32px; border-left: 1px solid var(--line); }
+    .hero-verdict {
+        font-family: var(--font-display);
+        font-size: 2.5rem;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        margin: 8px 0 0 0;
+    }
+    .hero-verdict.act { color: var(--gold); }
+    .hero-verdict.wait { color: var(--pos); }
+    .hero-line { font-size: 1rem; line-height: 1.55; color: var(--text-2); margin: 12px 0 0 0; max-width: 65ch; }
+    .hero-line b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .stk { position: relative; margin: 56px 0 48px 0; }
+    .stk-track { position: relative; height: 12px; border-radius: 6px; background: var(--bg-track); }
+    .stk-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+    .stk-fill.act { background: var(--gold); }
+    .stk-fill.wait { background: var(--pos); }
+    .stk-tick { position: absolute; top: -8px; bottom: -8px; width: 2px; transform: translateX(-1px); }
+    .stk-tick.ai { background: var(--text); }
+    .stk-tick.cl { background: var(--text-3); }
+    .stk-tick span {
+        position: absolute; left: 50%; transform: translateX(-50%);
+        white-space: nowrap; font-size: 0.75rem; line-height: 1.4; color: var(--text-2);
+        font-variant-numeric: tabular-nums;
+    }
+    .stk-tick.ai span { bottom: calc(100% + 4px); color: var(--text); font-weight: 500; }
+    .stk-tick.cl span { top: calc(100% + 4px); }
+    .stk-tick.edge-l span { left: 0; transform: none; }
+    .stk-tick.edge-r span { left: auto; right: 0; transform: none; }
+
+    .stat-row { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+    .stat small { display: block; font-size: 0.75rem; line-height: 1.4; color: var(--text-3); }
+    .stat b { font-size: 1rem; font-weight: 500; line-height: 1.5; color: var(--text); font-variant-numeric: tabular-nums; }
+
+    .hero-price {
+        font-family: var(--font-display);
+        font-size: 2.5rem;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        margin: 8px 0 4px 0;
+        font-variant-numeric: lining-nums tabular-nums;
+    }
+    .hero-price small { font-family: var(--font-ui); font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--text-3); margin-left: 4px; }
+
+    /* ---------- Anahtar-değer listeleri ---------- */
+    .kv {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+        padding: 12px 0; border-bottom: 1px solid var(--line-neutral);
+    }
+    .kv:last-child { border-bottom: 0; padding-bottom: 0; }
+    .kv > span { font-size: 0.875rem; line-height: 1.5; color: var(--text-2); }
+    .kv > b { font-size: 1rem; font-weight: 500; line-height: 1.5; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+    .kv > b small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--text-3); }
+    .kv > b.gold { color: var(--gold); }
+
+    .meter { height: 8px; border-radius: var(--r-bar); background: var(--bg-track); overflow: hidden; margin: 8px 0 4px 0; }
+    .meter > i { display: block; height: 100%; background: var(--gold); border-radius: var(--r-bar); }
+    .meter-cap { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-3); }
+
+    /* ---------- Faktör çubukları (iki yönlü) ---------- */
+    .fx-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 56px;
+        align-items: center; gap: 16px;
+        padding: 12px 0; border-bottom: 1px solid var(--line-neutral);
+    }
+    .fx-name { font-size: 0.875rem; line-height: 1.5; color: var(--text-2); }
+    .fx-axis { position: relative; height: 8px; border-radius: var(--r-bar); background: var(--bg-track); }
+    .fx-axis::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--text-3); }
+    .fx-bar { position: absolute; top: 0; bottom: 0; border-radius: var(--r-bar); }
+    .fx-bar.p { left: 50%; background: var(--gold); }
+    .fx-bar.n { right: 50%; background: var(--slate); }
+    .fx-val { font-size: 0.875rem; font-weight: 500; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+    .fx-note { font-size: 0.75rem; line-height: 1.4; color: var(--text-3); margin: 12px 0 0 0; }
+
+    /* ---------- Tablo ---------- */
+    .clean-table { width: 100%; border-collapse: collapse; }
+    .clean-table th {
+        text-align: left; font-size: 0.75rem; font-weight: 500; line-height: 1.4;
+        color: var(--text-3); padding: 8px; border-bottom: 1px solid var(--line);
     }
     .clean-table td {
-        font-size: 0.82rem;
-        color: #e2e8f0;
-        padding: 12px 4px;
-        border-bottom: 1px dashed rgba(212, 175, 55, 0.12);
+        font-size: 0.875rem; line-height: 1.5; color: var(--text);
+        padding: 12px 8px; border-bottom: 1px solid var(--line-neutral);
     }
-    .clean-table td.num, .clean-table th.num {
-        text-align: right;
-        font-family: 'JetBrains Mono', monospace;
+    .clean-table tr:last-child td { border-bottom: 0; }
+    .clean-table td.num, .clean-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .clean-table tr.sel td { background: var(--gold-soft); }
+    .clean-table tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--gold); font-weight: 500; }
+    .clean-table td.pos { color: var(--pos); font-weight: 500; }
+    .clean-table td.neg { color: var(--neg); font-weight: 500; }
+
+    /* ---------- Haber akışı ---------- */
+    .feed { max-height: 480px; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+    .feed-item {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px;
+        padding: 16px 0; border-bottom: 1px solid var(--line-neutral);
+    }
+    .feed-item:first-child { padding-top: 0; }
+    .feed-item:last-child { border-bottom: 0; }
+    .feed-title { font-size: 1rem; font-weight: 500; line-height: 1.4; color: var(--text); text-decoration: none; }
+    a.feed-title:hover { color: var(--gold); text-decoration: underline; }
+    .feed-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 0.75rem; line-height: 1.4; color: var(--text-3); }
+    .feed-score { text-align: right; white-space: nowrap; }
+    .feed-score b { display: block; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .feed-score small { font-size: 0.75rem; color: var(--text-3); }
+    .feed-score.pos b { color: var(--pos); }
+    .feed-score.neg b { color: var(--neg); }
+    .feed-score.neu b { color: var(--text-2); }
+
+    /* ---------- Boş durum ---------- */
+    .empty { padding: 32px 0; max-width: 56ch; }
+    .empty-title { font-size: 1rem; font-weight: 600; line-height: 1.4; color: var(--text); }
+    .empty p { font-size: 0.875rem; line-height: 1.5; color: var(--text-2); margin: 4px 0 0 0; }
+
+    /* ---------- Dar ekran ---------- */
+    @media (max-width: 900px) {
+        .block-container { padding: 24px 16px 48px 16px !important; }
+        .hero { grid-template-columns: minmax(0, 1fr); }
+        .hero-side { border-left: 0; border-top: 1px solid var(--line); }
+        .hero-main, .hero-side { padding: 24px; }
+        .hero-verdict, .hero-price { font-size: 2rem; }
+        .page-meta > div { padding-left: 0; border-left: 0; }
+        .fx-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px; }
+    }
+
+    /* ---------- Hareket azaltma tercihi ---------- */
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation: none !important;
+            transition: none !important;
+            scroll-behavior: auto !important;
+        }
     }
 </style>
 """, unsafe_allow_html=True)
+
 
 DB = Path("data/envanter.db")
 DIS_CSV = Path("data/dis_degiskenler.csv")
@@ -477,19 +542,109 @@ RSS_SORGULARI = {
 }
 
 
-def bento_kpi(baslik: str, deger: str, rozet: str, alt_metin: str, tip: str = "pos"):
-    p_sinif = {"pos": "pill-pos", "neg": "pill-neg", "neu": "pill-neu"}.get(tip, "pill-neu")
-    st.markdown(
-        f"""<div class="bento-kpi">
-            <div class="bento-kpi-top">
-                <span class="bento-kpi-label">{baslik}</span>
-                <span class="pill-badge {p_sinif}">{rozet}</span>
+# ---------------------------------------------------------------------------
+# 2. ARAYÜZ YARDIMCILARI
+# ---------------------------------------------------------------------------
+
+SAYFALAR = [
+    "Genel Metrikler",
+    "Bütçe Simülatörü",
+    "Haber & Duygu Analizi",
+    "Fiyat Tahminleri",
+    "Envanter & Backtest",
+    "İstatistiksel Denetim",
+    "ABC Analizi & Rapor",
+]
+
+SAYFA_ACIKLAMA = {
+    "Genel Metrikler": "Seçili hammadde için sipariş kararı, fiyat görünümü ve model performansı.",
+    "Bütçe Simülatörü": "Kendi bütçenizle AI politikasının klasik EOQ'ya göre ne kazandıracağını hesaplayın.",
+    "Haber & Duygu Analizi": "Güncel haber başlıklarının fiyat üzerindeki baskısı ve belirsizlik endeksleri.",
+    "Fiyat Tahminleri": "Seçili modelin tahminleri ile gerçekleşen fiyatın karşılaştırması.",
+    "Envanter & Backtest": "2020–2024 simülasyon sonuçları ve depo stok seviyesi.",
+    "İstatistiksel Denetim": "Walk-forward, Working etkisi ve Diebold-Mariano sonuçları.",
+    "ABC Analizi & Rapor": "Harcama sınıfları, envanter parametreleri ve rapor dışa aktarma.",
+}
+
+HIZMET_HEDEF = {1.28: 90, 1.65: 95, 2.33: 99}
+
+DUYGU_ETIKET = {"positive": "Olumlu", "negative": "Olumsuz", "neutral": "Nötr", "sozluk": "Sözlük"}
+
+_ST_SURUM = tuple(int(x) for x in re.findall(r"\d+", st.__version__)[:2]) if re.findall(r"\d+", st.__version__) else (0, 0)
+
+
+def genis() -> dict:
+    """Streamlit 1.50+ için width='stretch', daha eski sürümler için use_container_width."""
+    return {"width": "stretch"} if _ST_SURUM >= (1, 50) else {"use_container_width": True}
+
+
+def _h(html: str) -> str:
+    """Satır sonlarını temizler: boş satır Markdown'da HTML bloğunu bozmasın."""
+    return "".join(s.strip() for s in html.strip().splitlines())
+
+
+def html_yaz(html: str):
+    st.markdown(_h(html), unsafe_allow_html=True)
+
+
+def kart_basligi(baslik: str, alt: str = ""):
+    alt_html = f'<p class="card-sub">{escape(alt)}</p>' if alt else ""
+    html_yaz(f'<div class="card-head"><h3 class="card-title">{escape(baslik)}</h3>{alt_html}</div>')
+
+
+def kpi_karti(baslik: str, deger: str, rozet: str, alt_metin: str, tip: str = "neu"):
+    glif = {"+": "▲ ", "-": "▼ ", "−": "▼ "}.get(rozet[:1], "")
+    sinif = tip if tip in ("pos", "neg", "neu") else "neu"
+    html_yaz(f"""
+        <div class="t-card kpi">
+            <div class="kpi-label">{escape(baslik)}</div>
+            <div class="kpi-val">{escape(deger)}</div>
+            <div class="kpi-foot">
+                <span class="delta {sinif}">{glif}{escape(rozet)}</span>
+                <span>{escape(alt_metin)}</span>
             </div>
-            <div class="bento-kpi-val">{deger}</div>
-            <div class="bento-kpi-foot">{alt_metin}</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
+        </div>
+    """)
+
+
+def bos_durum(baslik: str, aciklama: str):
+    html_yaz(f'<div class="empty"><div class="empty-title">{escape(baslik)}</div><p>{escape(aciklama)}</p></div>')
+
+
+def sayfa_basligi(sayfa: str, m_bilgi, rejim_etiketi: str, s_carpan):
+    html_yaz(f"""
+        <header class="page-head">
+            <div>
+                <h1 class="page-title">{escape(sayfa)}</h1>
+                <p class="page-desc">{escape(SAYFA_ACIKLAMA.get(sayfa, ""))}</p>
+            </div>
+            <dl class="page-meta">
+                <div><dt>Hammadde</dt><dd>{escape(str(m_bilgi['hammadde']))} (Sınıf {escape(str(m_bilgi['ABC']))})</dd></div>
+                <div><dt>Piyasa rejimi</dt><dd>{escape(rejim_etiketi)}</dd></div>
+                <div><dt>Lojistik çarpanı</dt><dd>{s_carpan}x (${m_bilgi['siparis_maliyeti_usd']:,.0f})</dd></div>
+            </dl>
+        </header>
+    """)
+
+
+def segment(etiket: str, secenekler: list, varsayilan, anahtar: str, bicim=str):
+    """Segmentli seçici; eski Streamlit sürümlerinde yatay radyoya düşer."""
+    if hasattr(st, "segmented_control"):
+        v = st.segmented_control(etiket, secenekler, default=varsayilan, key=anahtar, format_func=bicim)
+        return v if v is not None else varsayilan
+    return st.radio(etiket, secenekler, index=secenekler.index(varsayilan), key=anahtar, format_func=bicim, horizontal=True)
+
+
+def plotly_goster(fig: go.Figure):
+    st.plotly_chart(fig, theme=None, config={"displayModeBar": False}, **genis())
+
+
+def tablo_goster(df: pd.DataFrame, ayar: dict | None = None, yukseklik: int | None = None):
+    kolon_ayar = {k: v for k, v in (ayar or {}).items() if k in df.columns}
+    kwargs = dict(hide_index=True, column_config=kolon_ayar or None, **genis())
+    if yukseklik:
+        kwargs["height"] = yukseklik
+    st.dataframe(df, **kwargs)
 
 
 def dark_plotly_duzeni(fig: go.Figure, yukseklik: int = 260, legend_goster: bool = False) -> go.Figure:
@@ -499,37 +654,197 @@ def dark_plotly_duzeni(fig: go.Figure, yukseklik: int = 260, legend_goster: bool
         showlegend=legend_goster,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, sans-serif", size=11, color="#94a3b8"),
-        margin=dict(l=4, r=4, t=8, b=4),
+        font=dict(family="Inter, sans-serif", size=12, color="#b4c0d4"),
+        margin=dict(l=8, r=8, t=8, b=8),
         hovermode="x unified",
-        hoverlabel=dict(bgcolor="#132340", bordercolor="rgba(229,193,88,0.25)", font=dict(color="#ffffff", family="JetBrains Mono")),
+        hoverlabel=dict(bgcolor="#142544", bordercolor="rgba(229,193,88,0.34)", font=dict(color="#f8fafc", family="Inter, sans-serif", size=12)),
         xaxis=dict(
             showgrid=False, zeroline=False,
-            linecolor="rgba(212,175,55,0.12)",
-            tickfont=dict(family="Inter, sans-serif", size=10, color="#64748b"),
+            linecolor="rgba(148,163,184,0.20)",
+            tickfont=dict(family="Inter, sans-serif", size=12, color="#8494ad"),
             title="",
         ),
         yaxis=dict(
-            showgrid=True, gridcolor="rgba(212,175,55,0.08)", griddash="dot", zeroline=False,
-            linecolor="rgba(212,175,55,0.12)",
-            tickfont=dict(family="JetBrains Mono, monospace", size=10, color="#64748b"),
-            title="",
+            showgrid=True, gridcolor="rgba(148,163,184,0.12)", zeroline=False,
+            linecolor="rgba(148,163,184,0.20)",
+            tickfont=dict(family="Inter, sans-serif", size=12, color="#8494ad"),
+            title="", automargin=True,
         ),
     )
     if legend_goster:
         fig.update_layout(
             legend=dict(
-                orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
-                font=dict(size=10, color="#94a3b8"), bgcolor="rgba(0,0,0,0)",
+                orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0,
+                font=dict(size=12, color="#b4c0d4"), bgcolor="rgba(0,0,0,0)",
             )
         )
     return fig
 
 
+def karar_karti(m_bilgi, model_adi, mevcut_stok, ai_rop, klasik_rop, ai_eoq, guvenlik_stogu,
+                onerilen_ton, siparis_gerek, hedef_fiyat, beklenen_pct, spot, ort12):
+    olcek = max(mevcut_stok, ai_rop, klasik_rop, 1.0) * 1.2
+
+    def yuzde(v: float) -> float:
+        return max(0.0, min(100.0, v / olcek * 100.0))
+
+    def kenar(p: float) -> str:
+        return " edge-l" if p < 12 else (" edge-r" if p > 88 else "")
+
+    p_stok, p_ai, p_kl = yuzde(mevcut_stok), yuzde(ai_rop), yuzde(klasik_rop)
+    fark = ai_rop - mevcut_stok
+    if siparis_gerek:
+        baslik, sinif = "Sipariş ver", "act"
+        if fark > 0.05:
+            cumle = f"Mevcut stok, AI sipariş eşiğinin <b>{fark:,.1f} ton</b> altında. Önerilen sipariş miktarı <b>{onerilen_ton:,.1f} ton</b>."
+        else:
+            cumle = f"Mevcut stok sipariş eşiğine ulaştı. Önerilen sipariş miktarı <b>{onerilen_ton:,.1f} ton</b>."
+    else:
+        baslik, sinif = "Beklemede", "wait"
+        cumle = f"Mevcut stok, sipariş eşiğinin <b>{-fark:,.1f} ton</b> üzerinde. Şimdilik sipariş gerekmiyor."
+
+    delta_sinif = "pos" if beklenen_pct >= 0 else "neg"
+    glif = "▲" if beklenen_pct >= 0 else "▼"
+    aria = (f"Mevcut stok {mevcut_stok:,.1f} ton. AI sipariş eşiği {ai_rop:,.1f} ton, "
+            f"klasik sipariş eşiği {klasik_rop:,.1f} ton.")
+
+    html_yaz(f"""
+        <div class="t-card hero">
+            <div class="hero-main">
+                <h3 class="card-title">Sipariş kararı</h3>
+                <div class="hero-verdict {sinif}">{baslik}</div>
+                <p class="hero-line">{cumle}</p>
+                <div class="stk" role="img" aria-label="{escape(aria)}">
+                    <div class="stk-track">
+                        <div class="stk-fill {sinif}" style="width:{p_stok:.2f}%"></div>
+                        <div class="stk-tick ai{kenar(p_ai)}" style="left:{p_ai:.2f}%"><span>AI eşiği {ai_rop:,.0f} T</span></div>
+                        <div class="stk-tick cl{kenar(p_kl)}" style="left:{p_kl:.2f}%"><span>Klasik eşik {klasik_rop:,.0f} T</span></div>
+                    </div>
+                </div>
+                <div class="stat-row">
+                    <div class="stat"><small>Mevcut stok</small><b>{mevcut_stok:,.1f} T</b></div>
+                    <div class="stat"><small>Güvenlik stoğu</small><b>{guvenlik_stogu:,.1f} T</b></div>
+                    <div class="stat"><small>Optimize parti (AI EOQ)</small><b>{ai_eoq:,.1f} T</b></div>
+                </div>
+            </div>
+            <div class="hero-side">
+                <h3 class="card-title">Üç aylık fiyat görünümü</h3>
+                <div class="hero-price">${hedef_fiyat:,.1f}<small>/ton</small></div>
+                <span class="delta {delta_sinif}">{glif} {beklenen_pct:+.1f}% beklenen değişim</span>
+                <div style="margin-top:24px">
+                    <div class="kv"><span>Güncel spot fiyat</span><b>${spot:,.1f}</b></div>
+                    <div class="kv"><span>12 aylık ortalama</span><b>${ort12:,.1f}</b></div>
+                    <div class="kv"><span>Tahmin modeli</span><b>{escape(model_adi)}</b></div>
+                </div>
+            </div>
+        </div>
+    """)
+
+
+def faktor_cubuklari(faktorler: dict, v_now: float):
+    satirlar = ""
+    for ad, z in faktorler.items():
+        genislik = min(abs(z), 3.0) / 3.0 * 50.0
+        sinif = "p" if z >= 0 else "n"
+        satirlar += (
+            f'<div class="fx-row"><span class="fx-name">{escape(ad)}</span>'
+            f'<div class="fx-axis" role="img" aria-label="{escape(ad)} {z:+.2f} sigma">'
+            f'<div class="fx-bar {sinif}" style="width:{genislik:.1f}%"></div></div>'
+            f'<span class="fx-val">{z:+.2f}</span></div>'
+        )
+    html_yaz(
+        satirlar
+        + f'<p class="fx-note">Değerler standart sapma (σ) cinsindendir; çubuklar ±3σ ile sınırlıdır. '
+          f'12 aylık oynaklık: %{v_now * 100:.1f}</p>'
+    )
+
+
+def politika_tablosu(sim_alt: pd.DataFrame, secili_model: str):
+    s_tab = sim_alt[~sim_alt["politika"].isin(["mukemmel", "sabit_aralik"])].sort_values("tasarruf_usd", ascending=False).head(5)
+    satirlar = ""
+    for _, r in s_tab.iterrows():
+        t_val = float(r["tasarruf_usd"])
+        renk = "pos" if t_val >= 0 else "neg"
+        sel = ' class="sel"' if r["politika"] == secili_model else ""
+        satirlar += (
+            f"<tr{sel}><td>{escape(str(r['politika']))}</td>"
+            f"<td class='num'>{r['yillik_siparis']:.1f}/yıl</td>"
+            f"<td class='num {renk}'>${t_val:+,.0f}</td></tr>"
+        )
+    html_yaz(
+        '<table class="clean-table"><thead><tr><th>Model</th><th class="num">Sipariş</th><th class="num">Net kâr</th></tr></thead>'
+        f"<tbody>{satirlar}</tbody></table>"
+    )
+
+
+def _tarih_kisa(deger) -> str:
+    t = pd.to_datetime(deger, errors="coerce", utc=True)
+    return t.strftime("%d.%m.%Y %H:%M") if pd.notna(t) else str(deger)
+
+
+def haber_akisi(df: pd.DataFrame):
+    d = df.copy()
+    d["_t"] = pd.to_datetime(d["tarih"], errors="coerce", utc=True) if "tarih" in d.columns else pd.NaT
+    d = d.sort_values("_t", ascending=False, na_position="last")
+    ogeler = ""
+    for _, r in d.iterrows():
+        baslik = escape(str(r.get("baslik", "")))
+        link = str(r.get("link", "") or "")
+        baslik_html = (
+            f'<a class="feed-title" href="{escape(link, quote=True)}" target="_blank" rel="noopener noreferrer">{baslik}</a>'
+            if link.startswith("http") else f'<span class="feed-title">{baslik}</span>'
+        )
+        skor = float(r.get("fiyat_baski_skoru", 0.0) or 0.0)
+        # Pozitif baskı = fiyat artış riski → satın alma için olumsuz
+        sinif = "neg" if skor > 0 else ("pos" if skor < 0 else "neu")
+        glif = "▲ " if skor > 0 else ("▼ " if skor < 0 else "")
+        duygu = DUYGU_ETIKET.get(str(r.get("finbert_duygu", "")).lower(), str(r.get("finbert_duygu", "")))
+        guven = float(r.get("finbert_guven", 0.0) or 0.0) * 100.0
+        guven_html = f"<span>Güven %{guven:.0f}</span>" if guven > 0 else ""
+        ogeler += (
+            f'<div class="feed-item"><div>{baslik_html}'
+            f'<div class="feed-meta"><span>{escape(_tarih_kisa(r.get("tarih", "")))}</span>'
+            f'<span>{escape(duygu)}</span>{guven_html}<span>{escape(str(r.get("etki_etiketi", "")))}</span></div></div>'
+            f'<div class="feed-score {sinif}"><b>{glif}{skor:+.3f}</b><small>Baskı skoru</small></div></div>'
+        )
+    html_yaz(f'<div class="feed" tabindex="0" role="region" aria-label="Haber başlıkları">{ogeler}</div>')
+
+
+# Tablo sütun etiketleri
+SIM_ETIKET = {
+    "politika": st.column_config.TextColumn("Model"),
+    "S_carpani": st.column_config.NumberColumn("Lojistik çarpanı", format="%dx"),
+    "kalib_beta": st.column_config.NumberColumn("Beta", format="%.2f"),
+    "yillik_siparis": st.column_config.NumberColumn("Yıllık sipariş", format="%.1f"),
+    "hizmet_duzeyi": st.column_config.NumberColumn("Hizmet düzeyi (%)", format="%.2f"),
+    "tasarruf_usd": st.column_config.NumberColumn("Net tasarruf ($)", format="$%.0f"),
+    "rop_eoq_e_gore_pct": st.column_config.NumberColumn("Klasik EOQ'ya göre (%)", format="%.2f"),
+}
+
+ENV_ETIKET = {
+    "hammadde": st.column_config.TextColumn("Hammadde"),
+    "ABC": st.column_config.TextColumn("Sınıf"),
+    "aylik_talep_ton": st.column_config.NumberColumn("Aylık talep (T)", format="%.1f"),
+    "talep_std_ton": st.column_config.NumberColumn("Talep std. (T)", format="%.1f"),
+    "guncel_fiyat_usd": st.column_config.NumberColumn("Güncel fiyat ($)", format="$%.1f"),
+    "ort_fiyat_usd": st.column_config.NumberColumn("12A ort. fiyat ($)", format="$%.1f"),
+    "yillik_harcama_usd": st.column_config.NumberColumn("Yıllık harcama ($)", format="$%.0f"),
+    "butce_payi_pct": st.column_config.NumberColumn("Bütçe payı (%)", format="%.1f"),
+    "siparis_maliyeti_usd": st.column_config.NumberColumn("Sipariş maliyeti ($)", format="$%.0f"),
+    "tutma_orani_pct": st.column_config.NumberColumn("Tutma oranı (%)", format="%.1f"),
+    "tedarik_suresi_ay": st.column_config.NumberColumn("Tedarik süresi (ay)", format="%d"),
+    "EOQ_ton": st.column_config.NumberColumn("EOQ (T)", format="%.1f"),
+    "guvenlik_stogu_ton": st.column_config.NumberColumn("Güvenlik stoğu (T)", format="%.1f"),
+    "ROP_ton": st.column_config.NumberColumn("ROP (T)", format="%.1f"),
+    "yillik_siparis_sayisi": st.column_config.NumberColumn("Yıllık sipariş sayısı", format="%.1f"),
+}
+
+
+
 @st.cache_data
 def verileri_yukle():
     if not DB.exists():
-        st.error("HATA: data/envanter.db bulunamadı. Önce 03, 18 ve 17 numaralı scriptleri çalıştırın.")
+        st.error("Veritabanı bulunamadı: data/envanter.db yok. 03, 18 ve 17 numaralı scriptleri sırayla çalıştırıp veritabanını oluşturun, ardından sayfayı yenileyin.")
         st.stop()
 
     with sqlite3.connect(DB) as con:
@@ -735,6 +1050,7 @@ def excel_rapor_uret(
     sim_tasarruf_usd, sim_tasarruf_pct, sim_hizmet,
     env_tablo, sim_alt, canli_haber, secili_hid
 ) -> bytes:
+    from openpyxl.styles import Alignment, Font, PatternFill
     buf = io.BytesIO()
     siparis_durum = "SİPARİŞ VER" if mevcut_stok <= ai_rop else "BEKLEMEDE"
     onerilen_ton = max(ai_eoq, ai_rop - mevcut_stok + ai_eoq * 0.5) if mevcut_stok <= ai_rop else 0.0
@@ -773,6 +1089,12 @@ def excel_rapor_uret(
             for col in ws.columns:
                 max_len = max(len(str(c.value or "")) for c in col)
                 ws.column_dimensions[col[0].column_letter].width = min(max_len + 4, 52)
+            for cell in ws[1]:
+                cell.fill = PatternFill("solid", fgColor="091224")
+                cell.font = Font(bold=True, color="E5C158")
+                cell.alignment = Alignment(vertical="center")
+            ws.freeze_panes = "A2"
+            ws.auto_filter.ref = ws.dimensions
 
     return buf.getvalue()
 
@@ -808,8 +1130,8 @@ def yonetici_ozeti_html_uret(
         for _, r in ch_sub.iterrows():
             skor = float(r.get("fiyat_baski_skoru", 0.0))
             haber_satirlar += (
-                f"<tr><td>{r.get('baslik', '')}</td>"
-                f"<td style='text-align:center'>{r.get('etki_etiketi', '')}</td>"
+                f"<tr><td>{escape(str(r.get('baslik', '')))}</td>"
+                f"<td style='text-align:center'>{escape(str(r.get('etki_etiketi', '')))}</td>"
                 f"<td style='text-align:right;font-weight:600'>{skor:+.3f}</td></tr>"
             )
 
@@ -820,9 +1142,9 @@ def yonetici_ozeti_html_uret(
 <title>TOMODITY Yönetici Raporu — {m_bilgi['hammadde']}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif; color: #111827; margin: 36px auto; max-width: 900px; line-height: 1.5; }}
-  .head {{ display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #091224; padding-bottom: 14px; margin-bottom: 24px; }}
-  .head h1 {{ margin: 0; font-size: 22px; letter-spacing: -0.02em; color: #091224; }}
-  .head small {{ color: #6b7280; font-size: 13px; }}
+  .head {{ display: flex; justify-content: space-between; align-items: flex-end; background: #091224; border-bottom: 3px solid #e5c158; border-radius: 10px; padding: 20px 24px; margin-bottom: 24px; }}
+  .head h1 {{ margin: 0; font-size: 22px; letter-spacing: -0.02em; color: #ffffff; }}
+  .head small {{ color: #cbd5e1; font-size: 13px; }}
   .kpi-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }}
   .kpi {{ border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; background: #f9fafb; }}
   .kpi label {{ display: block; font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }}
@@ -834,7 +1156,7 @@ def yonetici_ozeti_html_uret(
   th, td {{ padding: 9px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }}
   th {{ background: #f9fafb; color: #4b5563; font-size: 12px; }}
   .foot {{ margin-top: 30px; font-size: 11px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 10px; }}
-  @media print {{ body {{ margin: 12px; }} }}
+  @media print {{ body {{ margin: 12px; }} * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }} }}
 </style>
 </head>
 <body>
@@ -875,100 +1197,93 @@ def yonetici_ozeti_html_uret(
     return html.encode("utf-8")
 
 
+# ---------------------------------------------------------------------------
+# 3. ANA AKIŞ
+# ---------------------------------------------------------------------------
+
 def main():
     ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber = verileri_yukle()
 
     # =========================================================================
-    # SOL NAVİGASYON VE KONTROL MENÜSÜ (TOMODITY DEEP NAVY SIDEBAR)
+    # SOL MENÜ
     # =========================================================================
-    if LOGO_PATH.exists():
-        st.sidebar.image(str(LOGO_PATH), use_container_width=True)
-        st.sidebar.markdown(
-            '<div style="border-bottom: 1px solid rgba(212,175,55,0.18); margin: 8px 0 14px 0;"></div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        st.sidebar.markdown(
-            """<div class="brand-header">
-                <div class="brand-left">
-                    <div class="brand-logo" style="background:linear-gradient(135deg,#e5c158,#b8860b); color:#091224 !important;">T</div>
-                    <span class="brand-name" style="color:#e5c158 !important;">TOMODITY</span>
+    with st.sidebar:
+        if LOGO_PATH.exists():
+            st.image(str(LOGO_PATH), **genis())
+            html_yaz('<div class="sb-divider-line"></div>')
+        else:
+            html_yaz("""
+                <div class="brand-header">
+                    <div class="brand-logo" style="background:linear-gradient(135deg,#e5c158,#b8860b); color:#091224;">T</div>
+                    <span class="brand-name" style="color:#e5c158;">TOMODITY</span>
                 </div>
-            </div>""",
-            unsafe_allow_html=True,
+            """)
+
+        html_yaz('<div class="sb-section">Sayfalar</div>')
+        sayfa = st.radio("Sayfa", options=SAYFALAR, label_visibility="collapsed")
+
+        html_yaz('<div class="sb-section">Filtreler ve kalibrasyon</div>')
+
+        secili_hid = st.selectbox(
+            "Hammadde",
+            options=list(ADLAR.keys()),
+            format_func=lambda x: ADLAR[x],
         )
 
-    sayfa = st.sidebar.radio(
-        "Menü",
-        options=[
-            "Genel Metrikler",
-            "Bütçe Simülatörü",
-            "Haber & Duygu Analizi",
-            "Fiyat Tahminleri",
-            "Envanter & Backtest",
-            "İstatistiksel Denetim",
-            "ABC Analizi & Rapor",
-        ],
-        label_visibility="collapsed",
-    )
+        mevcut_modeller = [m for m in MODEL_KATALOGU.keys() if m in tahmin["model"].unique()]
+        secili_model = st.selectbox(
+            "Tahmin modeli",
+            options=mevcut_modeller,
+            format_func=lambda x: MODEL_KATALOGU[x]["kisa_ad"],
+            index=0,
+        )
 
-    st.sidebar.markdown('<div class="sb-divider">Filtreler & Kalibrasyon</div>', unsafe_allow_html=True)
+        s_carpan = st.select_slider(
+            "Lojistik maliyet çarpanı (S)",
+            options=[1, 5, 10],
+            value=5,
+        )
 
-    secili_hid = st.sidebar.selectbox(
-        "Hammadde",
-        options=list(ADLAR.keys()),
-        format_func=lambda x: ADLAR[x],
-    )
+        hizmet_secim = st.select_slider(
+            "Hedef hizmet düzeyi",
+            options=["%90 (Z=1.28)", "%95 (Z=1.65)", "%99 (Z=2.33)"],
+            value="%95 (Z=1.65)",
+        )
+        z_degeri = {"%90 (Z=1.28)": 1.28, "%95 (Z=1.65)": 1.65, "%99 (Z=2.33)": 2.33}[hizmet_secim]
 
-    mevcut_modeller = [m for m in MODEL_KATALOGU.keys() if m in tahmin["model"].unique()]
-    secili_model = st.sidebar.selectbox(
-        "Tahmin Modeli",
-        options=mevcut_modeller,
-        format_func=lambda x: MODEL_KATALOGU[x]["kisa_ad"],
-        index=0,
-    )
+        env_tablo = envanter_tablosu_uret(ham, fiyat, tuketim, s_carpan=float(s_carpan), z_skor_hizmet=z_degeri)
+        m_bilgi = env_tablo.loc[secili_hid]
 
-    s_carpan = st.sidebar.select_slider(
-        "Lojistik Maliyet Çarpanı (S)",
-        options=[1, 5, 10],
-        value=5,
-    )
+        mevcut_stok = st.number_input(
+            f"Mevcut {m_bilgi['hammadde']} stoğu (ton)",
+            min_value=0.0,
+            max_value=float(round(m_bilgi["ROP_ton"] * 3.0, 0)),
+            value=float(round(m_bilgi["ROP_ton"] * 0.90, 1)),
+            step=5.0,
+        )
 
-    hizmet_secim = st.sidebar.select_slider(
-        "Hedef Hizmet Düzeyi",
-        options=["%90 (Z=1.28)", "%95 (Z=1.65)", "%99 (Z=2.33)"],
-        value="%95 (Z=1.65)",
-    )
-    z_degeri = {"%90 (Z=1.28)": 1.28, "%95 (Z=1.65)": 1.65, "%99 (Z=2.33)": 2.33}[hizmet_secim]
+        varsayilan_beta = 0.25
+        if not sim_ozet.empty and "kalib_beta" in sim_ozet.columns:
+            b_satir = sim_ozet[
+                (sim_ozet["S_carpani"] == s_carpan)
+                & (sim_ozet["hammadde"] == secili_hid)
+                & (sim_ozet["politika"] == secili_model)
+            ]
+            if not b_satir.empty and float(b_satir["kalib_beta"].iloc[0]) > 0:
+                varsayilan_beta = float(b_satir["kalib_beta"].iloc[0])
 
-    env_tablo = envanter_tablosu_uret(ham, fiyat, tuketim, s_carpan=float(s_carpan), z_skor_hizmet=z_degeri)
-    m_bilgi = env_tablo.loc[secili_hid]
+        beta_agresiflik = st.slider(
+            "Spekülatif esneklik (Beta)",
+            min_value=0.00,
+            max_value=0.55,
+            value=varsayilan_beta,
+            step=0.05,
+        )
 
-    mevcut_stok = st.sidebar.number_input(
-        f"Mevcut {m_bilgi['hammadde']} Stoğu (Ton)",
-        min_value=0.0,
-        max_value=float(round(m_bilgi["ROP_ton"] * 3.0, 0)),
-        value=float(round(m_bilgi["ROP_ton"] * 0.90, 1)),
-        step=5.0,
-    )
-
-    varsayilan_beta = 0.25
-    if not sim_ozet.empty and "kalib_beta" in sim_ozet.columns:
-        b_satir = sim_ozet[
-            (sim_ozet["S_carpani"] == s_carpan)
-            & (sim_ozet["hammadde"] == secili_hid)
-            & (sim_ozet["politika"] == secili_model)
-        ]
-        if not b_satir.empty and float(b_satir["kalib_beta"].iloc[0]) > 0:
-            varsayilan_beta = float(b_satir["kalib_beta"].iloc[0])
-
-    beta_agresiflik = st.sidebar.slider(
-        "Spekülatif Esneklik (Beta)",
-        min_value=0.00,
-        max_value=0.55,
-        value=varsayilan_beta,
-        step=0.05,
-    )
+        if "tarih" in tahmin.columns:
+            son_kayit = pd.to_datetime(tahmin["tarih"], errors="coerce").max()
+            if pd.notna(son_kayit):
+                html_yaz(f'<div class="sb-foot">Son tahmin kaydı: {son_kayit:%d.%m.%Y}</div>')
 
     # =========================================================================
     # CANLI HESAPLAMALAR
@@ -1008,274 +1323,131 @@ def main():
     sim_tasarruf_pct = -float(secili_sim["rop_eoq_e_gore_pct"].iloc[0]) if not secili_sim.empty else 0.0
     sim_hizmet = float(secili_sim["hizmet_duzeyi"].iloc[0]) * 100.0 if not secili_sim.empty else 99.8
 
-    # =========================================================================
-    # ÜST BAR
-    # =========================================================================
-    st.markdown(
-        f"""<div class="top-bar">
-            <h1 class="top-title">{sayfa}</h1>
-            <div class="top-pills">
-                <div class="top-pill">Rejim: <b>{rejim_etiketi}</b></div>
-                <div class="top-pill">Lojistik: <b>{s_carpan}x (${m_bilgi['siparis_maliyeti_usd']:,.0f})</b></div>
-                <div class="top-pill">Hammadde: <b>{m_bilgi['hammadde']} (Sınıf {m_bilgi['ABC']})</b></div>
-            </div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
+    hedef_hizmet = HIZMET_HEDEF[z_degeri]
+    siparis_gerek = mevcut_stok <= ai_rop
+    onerilen_ton = max(ai_eoq, ai_rop - mevcut_stok + ai_eoq * 0.5) if siparis_gerek else 0.0
+
+    sayfa_basligi(sayfa, m_bilgi, rejim_etiketi, s_carpan)
 
     # =========================================================================
-    # SAYFA 1: GENEL METRİKLER
+    # SAYFA 1: GENEL METRİKLER  (Kalıp: Dashboard / Overview)
     # =========================================================================
     if sayfa == "Genel Metrikler":
-        k1, k2, k3, k4, k5 = st.columns(5)
+        karar_karti(
+            m_bilgi, secili_model, mevcut_stok, ai_rop, klasik_rop, ai_eoq, float(m_bilgi["guvenlik_stogu_ton"]),
+            onerilen_ton, siparis_gerek, hedef_fiyat_3ay, beklenen_3ay_pct,
+            float(m_bilgi["guncel_fiyat_usd"]), float(m_bilgi["ort_fiyat_usd"]),
+        )
+
+        k1, k2, k3, k4 = st.columns(4)
         with k1:
-            bento_kpi(
-                baslik="Test Dönemi Net Kâr",
-                deger=f"${sim_tasarruf_usd:+,.0f}",
-                rozet=f"{sim_tasarruf_pct:+.2f}%",
-                alt_metin="Klasik EOQ politikasına göre",
-                tip="pos" if sim_tasarruf_usd >= 0 else "neg",
+            kpi_karti(
+                "Test dönemi net kâr", f"${sim_tasarruf_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%",
+                "Klasik EOQ politikasına göre", "pos" if sim_tasarruf_usd >= 0 else "neg",
             )
         with k2:
-            bento_kpi(
-                baslik="Güncel Spot Fiyat",
-                deger=f"${m_bilgi['guncel_fiyat_usd']:,.1f}",
-                rozet=f"{fiyat_fark_12a_pct:+.1f}%",
-                alt_metin=f"12A ortalama: ${m_bilgi['ort_fiyat_usd']:,.1f}/T",
-                tip="neg" if fiyat_fark_12a_pct > 0 else "pos",
+            kpi_karti(
+                "Optimize parti (AI EOQ)", f"{ai_eoq:,.1f} T", f"{eoq_degisim_pct:+.1f}%",
+                f"Klasik EOQ: {klasik_eoq:,.1f} T", "pos" if eoq_degisim_pct >= 0 else "neu",
             )
         with k3:
-            bento_kpi(
-                baslik="3 Aylık Hedef Fiyat",
-                deger=f"${hedef_fiyat_3ay:,.1f}",
-                rozet=f"{beklenen_3ay_pct:+.1f}%",
-                alt_metin=f"Model: {secili_model}",
-                tip="pos" if beklenen_3ay_pct >= 0 else "neg",
+            kpi_karti(
+                "Sipariş eşiği (AI ROP)", f"{ai_rop:,.1f} T", f"{rop_degisim_pct:+.1f}%",
+                f"Klasik ROP: {klasik_rop:,.1f} T", "neu",
             )
         with k4:
-            bento_kpi(
-                baslik="Optimize Parti (AI EOQ)",
-                deger=f"{ai_eoq:,.1f} T",
-                rozet=f"{eoq_degisim_pct:+.1f}%",
-                alt_metin=f"Klasik EOQ: {klasik_eoq:,.1f} T",
-                tip="pos" if eoq_degisim_pct >= 0 else "neu",
-            )
-        with k5:
-            bento_kpi(
-                baslik="Sipariş Eşiği (AI ROP)",
-                deger=f"{ai_rop:,.1f} T",
-                rozet=f"{rop_degisim_pct:+.1f}%",
-                alt_metin=f"Mevcut stok: {mevcut_stok:,.1f} T",
-                tip="neu",
+            kpi_karti(
+                "Hizmet düzeyi", f"%{sim_hizmet:.2f}", f"Hedef %{hedef_hizmet}",
+                "Test döneminde gerçekleşen", "pos" if sim_hizmet >= hedef_hizmet else "neg",
             )
 
         orta_sol, orta_sag = st.columns([2.05, 1])
 
         with orta_sol:
             with st.container(border=True):
+                kart_basligi("Fiyat yörüngesi ve 3 aylık walk-forward tahmin",
+                             "Son 36 ayın gerçekleşen spot fiyatı ve sızıntısız model tahmini")
                 t3_kisa = tahmin[
                     (tahmin["hammadde_id"] == secili_hid)
                     & (tahmin["model"] == secili_model)
                     & (tahmin["ufuk"] == 3)
                 ].tail(36)
-
-                st.markdown(
-                    f"""<div class="bento-head">
-                        <div>
-                            <div class="bento-title">Fiyat Yörüngesi ve 3 Aylık Walk-Forward Tahmin</div>
-                            <div class="bento-sub">Son 36 aylık gerçekleşen spot fiyat ve sızıntısız model tahmini</div>
-                        </div>
-                        <div class="bento-big-metrics">
-                            <div class="bento-big-item">
-                                <div class="bento-big-label"><span class="dot-green"></span>AI Hedef Fiyat</div>
-                                <span class="bento-big-val">${hedef_fiyat_3ay:,.1f}</span>
-                            </div>
-                            <div class="bento-big-item">
-                                <div class="bento-big-label"><span class="dot-gray"></span>Spot Fiyat</div>
-                                <span class="bento-big-val">${m_bilgi['guncel_fiyat_usd']:,.1f}</span>
-                            </div>
-                        </div>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
-
-                fig_main = go.Figure()
-                if not t3_kisa.empty:
+                if t3_kisa.empty:
+                    bos_durum("Bu model için tahmin yok", "Kenar çubuğundan başka bir model seçin.")
+                else:
+                    fig_main = go.Figure()
                     fig_main.add_trace(go.Scatter(
-                        x=t3_kisa["hedef_tarih"], y=t3_kisa["tahmin_fiyat"],
-                        mode="lines", name="AI Tahmin",
-                        line=dict(color="#e5c158", width=2.5, shape="spline"),
-                        fill="tozeroy", fillcolor="rgba(229, 193, 88, 0.12)",
+                        x=t3_kisa["hedef_tarih"], y=t3_kisa["gercek_fiyat"], mode="lines", name="Gerçek fiyat",
+                        line=dict(color="#94a3b8", width=2), hovertemplate="%{y:$,.1f}",
                     ))
                     fig_main.add_trace(go.Scatter(
-                        x=t3_kisa["hedef_tarih"], y=t3_kisa["gercek_fiyat"],
-                        mode="lines", name="Gerçek Fiyat",
-                        line=dict(color="#64748b", width=1.8, shape="spline"),
+                        x=t3_kisa["hedef_tarih"], y=t3_kisa["tahmin_fiyat"], mode="lines", name="AI tahmin",
+                        line=dict(color="#e5c158", width=2.5), fill="tonexty", fillcolor="rgba(229,193,88,0.10)",
+                        hovertemplate="%{y:$,.1f}",
                     ))
-                fig_main = dark_plotly_duzeni(fig_main, yukseklik=250, legend_goster=False)
-                st.plotly_chart(fig_main, use_container_width=True)
+                    fig_main.add_trace(go.Scatter(
+                        x=[t3_kisa["hedef_tarih"].iloc[-1]], y=[t3_kisa["tahmin_fiyat"].iloc[-1]], mode="markers",
+                        marker=dict(color="#e5c158", size=9, line=dict(color="#0f1c34", width=2)),
+                        showlegend=False, hoverinfo="skip",
+                    ))
+                    fig_main = dark_plotly_duzeni(fig_main, yukseklik=296, legend_goster=True)
+                    fig_main.update_yaxes(tickprefix="$")
+                    plotly_goster(fig_main)
 
         with orta_sag:
             with st.container(border=True):
-                siparis_durum = "SİPARİŞ VER" if mevcut_stok <= ai_rop else "BEKLEMEDE"
-                onerilen_ton = max(ai_eoq, ai_rop - mevcut_stok + ai_eoq * 0.5) if mevcut_stok <= ai_rop else 0.0
+                kart_basligi("Sinyalden sipariş emrine", "Tahmin sinyali, piyasa rejimine göre yumuşatılır")
+                html_yaz(f"""
+                    <div class="kv"><span>Ham sinyal (z-skor)</span><b>{z_ham:+.2f}σ</b></div>
+                    <div class="kv"><span>Rejim freni<small style="display:block;font-size:0.75rem;color:#8494ad">{escape(rejim_etiketi)}</small></span><b>%{vol_fren * 100:.0f}</b></div>
+                    <div class="meter" role="img" aria-label="Rejim kapasitesi yüzde {vol_fren * 100:.0f}"><i style="width:{vol_fren * 100:.0f}%"></i></div>
+                    <div class="meter-cap"><span>Frenli</span><span>Tam kapasite</span></div>
+                    <div class="kv" style="margin-top:12px"><span>Net sinyal</span><b>{z_sinyal:+.2f}σ</b></div>
+                    <div class="kv"><span>Kalibre beta</span><b>{beta_agresiflik:.2f}</b></div>
+                    <div class="kv"><span>Emir durumu</span><b class="gold">{"Sipariş ver" if siparis_gerek else "Beklemede"}<small>{onerilen_ton:,.1f} T</small></b></div>
+                """)
 
-                st.markdown(
-                    f"""<div class="bento-head">
-                        <div>
-                            <div class="bento-title">Sinyal & Rejim Dönüşümü</div>
-                            <div class="bento-sub">Tahmin sinyalinden sipariş emrine geçiş</div>
-                        </div>
-                        <div class="bento-big-item">
-                            <div class="bento-big-label">Rejim Kapasitesi</div>
-                            <span class="bento-big-val">%{vol_fren*100:.0f}</span>
-                        </div>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
-
-                aktif_nokta = int(round(vol_fren * 24))
-                noktalar_html = "".join(
-                    [f'<div class="dm-dot {"active" if i < aktif_nokta else ""}"></div>' for i in range(24)]
-                )
-
-                st.markdown(
-                    f"""<div style="margin-top: 28px;">
-                        <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:#94a3b8;">
-                            <span>Ham Sinyal</span><span>Rejim Freni</span><span>Beta Ölçeği</span><span>Emir Durumu</span>
-                        </div>
-                        <div class="dot-matrix-bar">{noktalar_html}</div>
-                        <div class="conv-grid">
-                            <div class="conv-item"><small>Ham Z-Skor</small><span>{z_ham:+.2f}σ</span></div>
-                            <div class="conv-item"><small>Net Sinyal</small><span>{z_sinyal:+.2f}σ</span></div>
-                            <div class="conv-item"><small>Kalib. Beta</small><span>{beta_agresiflik:.2f}</span></div>
-                            <div class="conv-item"><small>{siparis_durum}</small><span style="color:#e5c158;">{onerilen_ton:,.1f} T</span></div>
-                        </div>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
-
-        alt_1, alt_2, alt_3 = st.columns([1, 1.35, 1.25])
-
-        with alt_1:
-            with st.container(border=True):
-                st.markdown('<div class="bento-title">Hizmet Düzeyi & Stok Sağlığı</div>', unsafe_allow_html=True)
-
-                fig_gauge = go.Figure(go.Indicator(
-                    mode="gauge+number",
-                    value=sim_hizmet,
-                    number=dict(suffix="%", font=dict(size=28, color="#ffffff", family="JetBrains Mono")),
-                    gauge=dict(
-                        axis=dict(range=[95, 100], visible=False),
-                        bar=dict(color="#e5c158", thickness=0.28),
-                        bgcolor="#182b4d",
-                        borderwidth=0,
-                    ),
-                ))
-                fig_gauge.update_layout(
-                    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                    height=175, margin=dict(l=16, r=16, t=20, b=10),
-                )
-                st.plotly_chart(fig_gauge, use_container_width=True)
-                st.markdown(
-                    f"""<div style="display:flex; justify-content:space-between; font-size:0.80rem; color:#94a3b8; border-top:1px solid rgba(212,175,55,0.14); padding-top:10px;">
-                        <span>Güvenlik Stoğu (SS)</span>
-                        <b style="color:#ffffff; font-family:'JetBrains Mono';">{m_bilgi['guvenlik_stogu_ton']:,.1f} Ton</b>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
+        alt_2, alt_3 = st.columns([1.35, 1.25])
 
         with alt_2:
             with st.container(border=True):
-                st.markdown('<div class="bento-title">Kantitatif ve Haber Faktör Kaynakları</div>', unsafe_allow_html=True)
+                kart_basligi("Kantitatif ve haber faktörleri", "Fiyat üzerindeki baskıyı oluşturan sinyaller")
                 faktorler = canli_faktoru_cozumle(fiyat, dis_df, haber_endeks, secili_hid)
-                f_keys = list(faktorler.keys())
-                f_vals = list(faktorler.values())
-
-                st.markdown(
-                    f"""<div class="Mini-stat-grid">
-                        <div class="mini-stat-item"><small>Maliyet Marjı</small><span>{faktorler['Maliyet Marjı']:+.2f}σ</span></div>
-                        <div class="mini-stat-item"><small>İkame Rasyo</small><span>{faktorler['İkame Rasyosu']:+.2f}σ</span></div>
-                        <div class="mini-stat-item"><small>Trend MACD</small><span>{faktorler['Trend (Vol-MACD)']:+.2f}σ</span></div>
-                        <div class="mini-stat-item"><small>Haber EPU</small><span>{faktorler['Haber Belirsizliği']:+.2f}σ</span></div>
-                    </div>
-                    <div class="stacked-bar">
-                        <div style="flex:35; background:#e5c158;"></div>
-                        <div style="flex:25; background:#3b82f6;"></div>
-                        <div style="flex:20; background:#10b981;"></div>
-                        <div style="flex:12; background:#8b5cf6;"></div>
-                        <div style="flex:8; background:#ec4899;"></div>
-                    </div>
-                    <div class="legend-grid">
-                        <div class="legend-row"><span><span style="color:#e5c158;">●</span> {f_keys[0]}</span><b>{f_vals[0]:+.2f}</b></div>
-                        <div class="legend-row"><span><span style="color:#3b82f6;">●</span> {f_keys[1]}</span><b>{f_vals[1]:+.2f}</b></div>
-                        <div class="legend-row"><span><span style="color:#10b981;">●</span> {f_keys[2]}</span><b>{f_vals[2]:+.2f}</b></div>
-                        <div class="legend-row"><span><span style="color:#8b5cf6;">●</span> {f_keys[3]}</span><b>{f_vals[3]:+.2f}</b></div>
-                        <div class="legend-row"><span><span style="color:#ec4899;">●</span> {f_keys[4]}</span><b>{f_vals[4]:+.2f}</b></div>
-                        <div class="legend-row"><span><span style="color:#64748b;">●</span> Oynaklık (12A)</span><b>%{v_now*100:.1f}</b></div>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
+                faktor_cubuklari(faktorler, v_now)
 
         with alt_3:
             with st.container(border=True):
-                st.markdown('<div class="bento-title">Politika Performans Sıralaması</div>', unsafe_allow_html=True)
-                if not sim_alt.empty:
-                    s_tab = sim_alt[~sim_alt["politika"].isin(["mukemmel", "sabit_aralik"])].sort_values("tasarruf_usd", ascending=False).head(5)
-                    satir_html = ""
-                    for _, r in s_tab.iterrows():
-                        t_val = float(r["tasarruf_usd"])
-                        renk_t = "#10b981" if t_val >= 0 else "#ef4444"
-                        satir_html += (
-                            f"<tr>"
-                            f"<td>{r['politika']}</td>"
-                            f"<td class='num'>{r['yillik_siparis']:.1f}/yıl</td>"
-                            f"<td class='num' style='color:{renk_t}; font-weight:600;'>${t_val:+,.0f}</td>"
-                            f"</tr>"
-                        )
-                    st.markdown(
-                        f"""<table class="clean-table">
-                            <thead><tr><th>Model</th><th class="num">Sipariş</th><th class="num">Net Kâr</th></tr></thead>
-                            <tbody>{satir_html}</tbody>
-                        </table>""",
-                        unsafe_allow_html=True,
-                    )
+                kart_basligi("Politika performans sıralaması", "Seçili model vurgulanır")
+                if sim_alt.empty:
+                    bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
+                else:
+                    politika_tablosu(sim_alt, secili_model)
 
     # =========================================================================
-    # SAYFA 2: BÜTÇE SİMÜLATÖRÜ
+    # SAYFA 2: BÜTÇE SİMÜLATÖRÜ  (Kalıp: Analytics / Reporting)
     # =========================================================================
     elif sayfa == "Bütçe Simülatörü":
         with st.container(border=True):
             b_col1, b_col2, b_col3 = st.columns([1.2, 1.2, 1])
+            tam_fabrika = f"Tam fabrika ölçeği (${m_bilgi['yillik_harcama_usd']:,.0f})"
+            varsayilan_map = {
+                "Özel sermaye girişi": 100000.0,
+                "Küçük işletme ($50,000)": 50000.0,
+                "Orta ölçekli KOBİ ($100,000)": 100000.0,
+                "Bölgesel sanayi ($250,000)": 250000.0,
+                "Büyük fabrika ($1,000,000)": 1000000.0,
+                tam_fabrika: float(m_bilgi["yillik_harcama_usd"]),
+            }
             with b_col1:
-                hazir_olcek = st.selectbox(
-                    "İşletme Bütçe Ölçeği",
-                    options=[
-                        "Özel Sermaye Girişi",
-                        "Küçük İşletme ($50,000)",
-                        "Orta Ölçekli KOBİ ($100,000)",
-                        "Bölgesel Sanayi ($250,000)",
-                        "Büyük Fabrika ($1,000,000)",
-                        f"Tam Fabrika Ölçeği (${m_bilgi['yillik_harcama_usd']:,.0f})",
-                    ],
-                    index=2,
-                )
-                varsayilan_map = {
-                    "Özel Sermaye Girişi": 100000.0,
-                    "Küçük İşletme ($50,000)": 50000.0,
-                    "Orta Ölçekli KOBİ ($100,000)": 100000.0,
-                    "Bölgesel Sanayi ($250,000)": 250000.0,
-                    "Büyük Fabrika ($1,000,000)": 1000000.0,
-                    f"Tam Fabrika Ölçeği (${m_bilgi['yillik_harcama_usd']:,.0f})": float(m_bilgi["yillik_harcama_usd"]),
-                }
+                hazir_olcek = st.selectbox("İşletme bütçe ölçeği", options=list(varsayilan_map.keys()), index=2)
             with b_col2:
                 kullanici_butce_usd = st.number_input(
-                    "Satın Alma Bütçeniz ($ USD)",
+                    "Satın alma bütçeniz ($ USD)",
                     min_value=5000.0, max_value=50000000.0,
                     value=float(varsayilan_map[hazir_olcek]), step=5000.0,
                 )
             with b_col3:
-                sim_sure_yil = st.selectbox("Projeksiyon Süresi", options=[1, 3, 5], index=0, format_func=lambda y: f"{y} Yıllık Simülasyon")
+                sim_sure_yil = st.selectbox("Projeksiyon süresi", options=[1, 3, 5], index=0, format_func=lambda y: f"{y} yıllık simülasyon")
 
         f_guncel = float(m_bilgi["guncel_fiyat_usd"])
         f_ort = float(m_bilgi["ort_fiyat_usd"])
@@ -1303,36 +1475,54 @@ def main():
 
         bk1, bk2, bk3, bk4 = st.columns(4)
         with bk1:
-            bento_kpi("Toplam Bütçe Hacmi", f"${toplam_donem_butce:,.0f}", f"{sim_sure_yil} Yıl", f"Alım gücü: {butce_yillik_ton * sim_sure_yil:,.1f} Ton", "neu")
+            kpi_karti("Toplam bütçe hacmi", f"${toplam_donem_butce:,.0f}", f"{sim_sure_yil} yıl", f"Alım gücü: {butce_yillik_ton * sim_sure_yil:,.1f} ton", "neu")
         with bk2:
-            bento_kpi("Ölçekli Klasik EOQ", f"{butce_klasik_eoq:,.1f} T", "Baz", f"Klasik ROP: {butce_klasik_rop:,.1f} Ton", "neu")
+            kpi_karti("Ölçekli klasik EOQ", f"{butce_klasik_eoq:,.1f} T", "Baz", f"Klasik ROP: {butce_klasik_rop:,.1f} ton", "neu")
         with bk3:
-            bento_kpi("Ölçekli AI EOQ", f"{butce_ai_eoq:,.1f} T", f"{eoq_degisim_pct:+.1f}%", f"Dinamik ROP: {butce_ai_rop:,.1f} Ton", "pos")
+            kpi_karti("Ölçekli AI EOQ", f"{butce_ai_eoq:,.1f} T", f"{eoq_degisim_pct:+.1f}%", f"Dinamik ROP: {butce_ai_rop:,.1f} ton", "pos")
         with bk4:
-            bento_kpi("Net Nakit Kazancı", f"${butce_net_kar_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%", f"{ekstra_alinabilen_ton:+.2f} ton bedelsiz hammadde", "pos" if butce_net_kar_usd >= 0 else "neg")
+            kpi_karti("Net nakit kazancı", f"${butce_net_kar_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%", f"{ekstra_alinabilen_ton:+.2f} ton ek hammadde", "pos" if butce_net_kar_usd >= 0 else "neg")
 
         bc1, bc2 = st.columns([1.3, 1])
-        with bc1:
-            with st.container(border=True):
-                st.markdown(f'<div class="bento-title">${toplam_donem_butce:,.0f} Bütçede Modellerin Nakit Karşılaştırması</div>', unsafe_allow_html=True)
-                if not sim_alt.empty:
-                    b_df = sim_alt[sim_alt["politika"] != "mukemmel"].copy()
-                    b_df["Model Harcaması ($)"] = (toplam_donem_butce * (1.0 + b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
-                    b_df["Net Kâr ($)"] = (toplam_donem_butce * (-b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
-                    b_df["Tonaj Farkı (T)"] = (b_df["Net Kâr ($)"] / f_guncel).round(2)
-                    st.dataframe(b_df[["politika", "kalib_beta", "Model Harcaması ($)", "Net Kâr ($)", "Tonaj Farkı (T)", "hizmet_duzeyi"]], use_container_width=True, hide_index=True)
-        with bc2:
-            with st.container(border=True):
-                st.markdown('<div class="bento-title">Modellerin Net Kâr Katkısı ($ USD)</div>', unsafe_allow_html=True)
-                if not sim_alt.empty:
+        if sim_alt.empty:
+            with bc1:
+                with st.container(border=True):
+                    bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
+        else:
+            b_df = sim_alt[sim_alt["politika"] != "mukemmel"].copy()
+            b_df["Model harcaması ($)"] = (toplam_donem_butce * (1.0 + b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
+            b_df["Net kâr ($)"] = (toplam_donem_butce * (-b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
+            b_df["Tonaj farkı (T)"] = (b_df["Net kâr ($)"] / f_guncel).round(2)
+            with bc1:
+                with st.container(border=True):
+                    kart_basligi(f"${toplam_donem_butce:,.0f} bütçede modellerin nakit karşılaştırması")
+                    tbl = b_df[["politika", "kalib_beta", "Model harcaması ($)", "Net kâr ($)", "Tonaj farkı (T)", "hizmet_duzeyi"]].copy()
+                    tbl["hizmet_duzeyi"] = tbl["hizmet_duzeyi"] * 100.0
+                    tablo_goster(tbl, {
+                        **SIM_ETIKET,
+                        "Model harcaması ($)": st.column_config.NumberColumn("Model harcaması ($)", format="$%.0f"),
+                        "Net kâr ($)": st.column_config.NumberColumn("Net kâr ($)", format="$%.0f"),
+                        "Tonaj farkı (T)": st.column_config.NumberColumn("Tonaj farkı (T)", format="%.2f"),
+                    })
+            with bc2:
+                with st.container(border=True):
+                    kart_basligi("Modellerin net kâr katkısı ($ USD)", "Seçili model belirgin gösterilir")
                     b_plot = b_df[b_df["politika"] != "rop_eoq"].copy()
-                    renk_b = ["#e5c158" if v >= 0 else "#ef4444" for v in b_plot["Net Kâr ($)"]]
-                    fig_b = go.Figure(go.Bar(x=b_plot["politika"], y=b_plot["Net Kâr ($)"], marker_color=renk_b, width=0.45))
-                    fig_b = dark_plotly_duzeni(fig_b, yukseklik=260)
-                    st.plotly_chart(fig_b, use_container_width=True)
+                    renk_b = ["#e5c158" if v >= 0 else "#f87171" for v in b_plot["Net kâr ($)"]]
+                    opaklik = [1.0 if p == secili_model else 0.55 for p in b_plot["politika"]]
+                    fig_b = go.Figure(go.Bar(
+                        x=b_plot["politika"], y=b_plot["Net kâr ($)"], marker_color=renk_b, marker_opacity=opaklik,
+                        text=b_plot["Net kâr ($)"], texttemplate="$%{text:,.0f}", textposition="outside",
+                        textfont=dict(size=12, color="#b4c0d4"), cliponaxis=False,
+                        hovertemplate="%{y:$,.0f}",
+                    ))
+                    fig_b = dark_plotly_duzeni(fig_b, yukseklik=320)
+                    fig_b.update_layout(hovermode="closest", margin=dict(l=8, r=8, t=24, b=8))
+                    fig_b.update_yaxes(tickprefix="$")
+                    plotly_goster(fig_b)
 
     # =========================================================================
-    # SAYFA 3: HABER & DUYGU ANALİZİ
+    # SAYFA 3: HABER & DUYGU ANALİZİ  (Kalıp: Inbox / Activity Feed)
     # =========================================================================
     elif sayfa == "Haber & Duygu Analizi":
         ch_sub = canli_haber[canli_haber["hammadde_id"] == secili_hid].copy() if (not canli_haber.empty and "hammadde_id" in canli_haber.columns) else pd.DataFrame()
@@ -1341,100 +1531,145 @@ def main():
         bol_neg = int((ch_sub["fiyat_baski_skoru"] < 0).sum()) if not ch_sub.empty else 0
         epu_son = float(haber_endeks["epu_haber_endeksi_z"].dropna().iloc[-1]) if (not haber_endeks.empty and "epu_haber_endeksi_z" in haber_endeks.columns) else 0.0
         tic_son = float(haber_endeks["ticaret_haber_vol_z"].dropna().iloc[-1]) if (not haber_endeks.empty and "ticaret_haber_vol_z" in haber_endeks.columns) else 0.0
+        ort_guven = float(ch_sub["finbert_guven"].mean()) * 100.0 if (not ch_sub.empty and "finbert_guven" in ch_sub.columns) else 0.0
 
         hk1, hk2, hk3, hk4 = st.columns(4)
-        ort_guven = float(ch_sub["finbert_guven"].mean()) * 100.0 if (not ch_sub.empty and "finbert_guven" in ch_sub.columns) else 0.0
         with hk1:
-            bento_kpi("Canlı Haber Baskı Skoru", f"{ort_baski:+.3f}", f"FinBERT %{ort_guven:.0f}", f"{len(ch_sub)} güncel haber başlığı", "pos" if ort_baski <= 0 else "neg")
+            kpi_karti("Canlı haber baskı skoru", f"{ort_baski:+.3f}", f"FinBERT %{ort_guven:.0f}", f"{len(ch_sub)} güncel haber başlığı", "pos" if ort_baski <= 0 else "neg")
         with hk2:
-            bento_kpi("Arz Şoku / Bolluk", f"+{arz_poz} / -{bol_neg}", "Sözlük", "Kıtlık vs Rekor Hasat", "neu")
+            kpi_karti("Arz şoku / bolluk", f"+{arz_poz} / -{bol_neg}", "Sözlük", "Kıtlık ve rekor hasat başlıkları", "neu")
         with hk3:
-            bento_kpi("Ekonomi Politikası (EPU)", f"{epu_son:+.2f}σ", "FRED", "USEPUINDXM Haber Endeksi", "neg" if epu_son > 0.5 else "pos")
+            kpi_karti("Ekonomi politikası (EPU)", f"{epu_son:+.2f}σ", "FRED", "USEPUINDXM haber endeksi", "neg" if epu_son > 0.5 else "pos")
         with hk4:
-            bento_kpi("Ticaret & Tarife Vol.", f"{tic_son:+.2f}σ", "FRED", "EMVTRADEPOLEMV Endeksi", "neg" if tic_son > 0.5 else "pos")
+            kpi_karti("Ticaret ve tarife oynaklığı", f"{tic_son:+.2f}σ", "FRED", "EMVTRADEPOLEMV endeksi", "neg" if tic_son > 0.5 else "pos")
 
         hc1, hc2 = st.columns([1.35, 1])
         with hc1:
             with st.container(border=True):
-                ust_b1, ust_b2 = st.columns([2.5, 1])
+                ust_b1, ust_b2 = st.columns([2.2, 1])
                 with ust_b1:
-                    st.markdown(f'<div class="bento-title">{m_bilgi["hammadde"]} — Canlı Haber Başlıkları</div>', unsafe_allow_html=True)
+                    kart_basligi(f"{m_bilgi['hammadde']} haber başlıkları", "En yeni başlık üstte. Yukarı yönlü baskı skoru fiyat artışı riskini gösterir.")
                 with ust_b2:
-                    if st.button("Haberleri Güncelle", use_container_width=True):
+                    guncelle = st.button("Haberleri güncelle", type="primary", **genis())
+                if guncelle:
+                    with st.spinner("Haberler alınıyor ve FinBERT ile analiz ediliyor…"):
                         canli_rss_yenile()
                         st.cache_data.clear()
-                        st.rerun()
-                if not ch_sub.empty:
-                    goster_kol = [c for c in ["tarih", "baslik", "finbert_duygu", "finbert_guven", "fiyat_baski_skoru", "etki_etiketi"] if c in ch_sub.columns]
-                    st.dataframe(ch_sub[goster_kol], use_container_width=True, hide_index=True, height=320)
+                    st.rerun()
+                if ch_sub.empty:
+                    bos_durum(
+                        f"{m_bilgi['hammadde']} için haber başlığı yok",
+                        "Güncel başlıkları çekmek için Haberleri güncelle düğmesini kullanın.",
+                    )
+                else:
+                    haber_akisi(ch_sub)
         with hc2:
             with st.container(border=True):
-                st.markdown('<div class="bento-title">FRED Haber Belirsizlik Endeksleri (2012–2025)</div>', unsafe_allow_html=True)
-                if not haber_endeks.empty:
+                kart_basligi("FRED haber belirsizlik endeksleri", "2012'den bugüne, standart sapma cinsinden")
+                if haber_endeks.empty:
+                    bos_durum("Endeks verisi yok", "data/haber_endeksleri.csv dosyasını oluşturan scripti çalıştırın.")
+                else:
                     h_plot = haber_endeks.loc[haber_endeks.index >= "2012-01-01"].copy()
                     fig_h = go.Figure()
                     if "epu_haber_endeksi_z" in h_plot.columns:
-                        fig_h.add_trace(go.Scatter(x=h_plot.index, y=h_plot["epu_haber_endeksi_z"], mode="lines", name="EPU Z", line=dict(color="#e5c158", width=2)))
+                        fig_h.add_trace(go.Scatter(x=h_plot.index, y=h_plot["epu_haber_endeksi_z"], mode="lines", name="EPU", line=dict(color="#e5c158", width=2), hovertemplate="%{y:+.2f}σ"))
                     if "ticaret_haber_vol_z" in h_plot.columns:
-                        fig_h.add_trace(go.Scatter(x=h_plot.index, y=h_plot["ticaret_haber_vol_z"], mode="lines", name="Ticaret Vol Z", line=dict(color="#64748b", width=1.5)))
-                    fig_h = dark_plotly_duzeni(fig_h, yukseklik=320, legend_goster=True)
-                    st.plotly_chart(fig_h, use_container_width=True)
+                        fig_h.add_trace(go.Scatter(x=h_plot.index, y=h_plot["ticaret_haber_vol_z"], mode="lines", name="Ticaret oynaklığı", line=dict(color="#94a3b8", width=1.5), hovertemplate="%{y:+.2f}σ"))
+                    fig_h.add_hline(y=0, line_color="rgba(148,163,184,0.35)", line_width=1)
+                    fig_h = dark_plotly_duzeni(fig_h, yukseklik=400, legend_goster=True)
+                    plotly_goster(fig_h)
 
     # =========================================================================
-    # SAYFA 4: FİYAT TAHMİNLERİ
+    # SAYFA 4: FİYAT TAHMİNLERİ  (Kalıp: Analytics / Reporting)
     # =========================================================================
     elif sayfa == "Fiyat Tahminleri":
         with st.container(border=True):
-            secili_ufuk = st.radio("Tahmin Ufku (Ay)", options=[1, 3, 6], index=1, horizontal=True)
-            t_df = tahmin[(tahmin["hammadde_id"] == secili_hid) & (tahmin["model"] == secili_model) & (tahmin["ufuk"] == secili_ufuk)].copy()
-            if not t_df.empty:
+            secili_ufuk = segment("Tahmin ufku", [1, 3, 6], 3, "ufuk_secimi", lambda x: f"{x} ay")
+
+        t_df = tahmin[
+            (tahmin["hammadde_id"] == secili_hid)
+            & (tahmin["model"] == secili_model)
+            & (tahmin["ufuk"] == secili_ufuk)
+        ].copy().sort_values("hedef_tarih")
+
+        if t_df.empty:
+            with st.container(border=True):
+                bos_durum(f"{secili_ufuk} aylık tahmin yok", "Kenar çubuğundan başka bir model ya da yukarıdan başka bir ufuk seçin.")
+        else:
+            gecerli = t_df.dropna(subset=["gercek_fiyat", "tahmin_fiyat"])
+            mape = float((gecerli["tahmin_fiyat"] - gecerli["gercek_fiyat"]).abs().div(gecerli["gercek_fiyat"]).mean() * 100.0) if not gecerli.empty else 0.0
+            son_t = t_df.iloc[-1]
+
+            fk1, fk2, fk3 = st.columns(3)
+            with fk1:
+                kpi_karti("Ortalama mutlak hata (MAPE)", f"%{mape:.2f}", f"{secili_ufuk} ay", "Tahmin ile gerçekleşen arasındaki sapma", "neu")
+            with fk2:
+                kpi_karti("Değerlendirilen dönem", f"{len(gecerli)}", "Aylık", "Gerçek fiyatı bilinen tahmin sayısı", "neu")
+            with fk3:
+                kpi_karti("Son tahmin fiyatı", f"${float(son_t['tahmin_fiyat']):,.1f}", f"{pd.to_datetime(son_t['hedef_tarih']):%m.%Y}", "Hedef tarih için model tahmini", "neu")
+
+            with st.container(border=True):
+                kart_basligi(f"{ADLAR[secili_hid]} fiyat tahmini ({secili_ufuk} ay ufuk)", "Altın alan, tahmin ile gerçekleşen fiyat arasındaki farkı gösterir")
                 fig_f = go.Figure()
                 fig_f.add_trace(go.Scatter(
-                    x=t_df["hedef_tarih"], y=t_df["tahmin_fiyat"], mode="lines", name="AI Tahmin",
-                    line=dict(color="#e5c158", width=2.2), fill="tozeroy", fillcolor="rgba(229, 193, 88, 0.12)"
+                    x=t_df["hedef_tarih"], y=t_df["gercek_fiyat"], mode="lines", name="Gerçek fiyat",
+                    line=dict(color="#94a3b8", width=2), hovertemplate="%{y:$,.1f}",
                 ))
                 fig_f.add_trace(go.Scatter(
-                    x=t_df["hedef_tarih"], y=t_df["gercek_fiyat"], mode="lines", name="Gerçek Fiyat",
-                    line=dict(color="#94a3b8", width=1.8)
+                    x=t_df["hedef_tarih"], y=t_df["tahmin_fiyat"], mode="lines", name="AI tahmin",
+                    line=dict(color="#e5c158", width=2.5), fill="tonexty", fillcolor="rgba(229,193,88,0.10)",
+                    hovertemplate="%{y:$,.1f}",
                 ))
-                fig_f = dark_plotly_duzeni(fig_f, yukseklik=420, legend_goster=True)
-                st.plotly_chart(fig_f, use_container_width=True)
+                fig_f = dark_plotly_duzeni(fig_f, yukseklik=440, legend_goster=True)
+                fig_f.update_yaxes(tickprefix="$")
+                plotly_goster(fig_f)
 
     # =========================================================================
-    # SAYFA 5: ENVANTER & BACKTEST
+    # SAYFA 5: ENVANTER & BACKTEST  (Kalıp: Analytics / Reporting)
     # =========================================================================
     elif sayfa == "Envanter & Backtest":
         with st.container(border=True):
-            st.markdown(f'<div class="bento-title">2020–2024 Out-of-Sample Simülasyon Sonuçları ({s_carpan}x, shift=1)</div>', unsafe_allow_html=True)
-            st.dataframe(sim_alt, use_container_width=True, hide_index=True)
+            kart_basligi("Simülasyon sonuçları", f"2020–2024 out-of-sample, lojistik çarpanı {s_carpan}x, shift=1")
+            if sim_alt.empty:
+                bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
+            else:
+                sim_goster = sim_alt.copy()
+                if "hizmet_duzeyi" in sim_goster.columns:
+                    sim_goster["hizmet_duzeyi"] = sim_goster["hizmet_duzeyi"] * 100.0
+                tablo_goster(sim_goster, SIM_ETIKET)
 
         with st.container(border=True):
-            st.markdown('<div class="bento-title">Depo Stok Seviyesi ve Sipariş Zamanlaması</div>', unsafe_allow_html=True)
+            kart_basligi("Depo stok seviyesi ve sipariş zamanlaması", "Seçili model ile klasik ROP-EOQ politikasının karşılaştırması")
             st_rop = sim_stok[(sim_stok["hammadde_id"] == secili_hid) & (sim_stok["politika"] == "rop_eoq")]
             st_ai = sim_stok[(sim_stok["hammadde_id"] == secili_hid) & (sim_stok["politika"] == secili_model)]
-            fig_st = go.Figure()
-            if not st_ai.empty:
-                fig_st.add_trace(go.Scatter(x=st_ai["tarih"], y=st_ai["stok_ton"], mode="lines", name=secili_model, line=dict(color="#e5c158", width=2.2), fill="tozeroy", fillcolor="rgba(229, 193, 88, 0.10)"))
-            if not st_rop.empty:
-                fig_st.add_trace(go.Scatter(x=st_rop["tarih"], y=st_rop["stok_ton"], mode="lines", name="Klasik ROP-EOQ", line=dict(color="#64748b", width=1.5, dash="dot")))
-            fig_st = dark_plotly_duzeni(fig_st, yukseklik=340, legend_goster=True)
-            st.plotly_chart(fig_st, use_container_width=True)
+            if st_ai.empty and st_rop.empty:
+                bos_durum("Stok simülasyonu yok", "Bu hammadde için sim_stok kaydı bulunmuyor.")
+            else:
+                fig_st = go.Figure()
+                if not st_ai.empty:
+                    fig_st.add_trace(go.Scatter(x=st_ai["tarih"], y=st_ai["stok_ton"], mode="lines", name=secili_model, line=dict(color="#e5c158", width=2.5), fill="tozeroy", fillcolor="rgba(229,193,88,0.08)", hovertemplate="%{y:,.1f} T"))
+                if not st_rop.empty:
+                    fig_st.add_trace(go.Scatter(x=st_rop["tarih"], y=st_rop["stok_ton"], mode="lines", name="Klasik ROP-EOQ", line=dict(color="#94a3b8", width=1.5, dash="dot"), hovertemplate="%{y:,.1f} T"))
+                fig_st = dark_plotly_duzeni(fig_st, yukseklik=360, legend_goster=True)
+                plotly_goster(fig_st)
 
     # =========================================================================
-    # SAYFA 6: İSTATİSTİKSEL DENETİM
+    # SAYFA 6: İSTATİSTİKSEL DENETİM  (Kalıp: List / Index)
     # =========================================================================
     elif sayfa == "İstatistiksel Denetim":
         with st.container(border=True):
-            st.markdown('<div class="bento-title">Walk-Forward, Working Etkisi (ar1_e_oran) ve Diebold-Mariano Tablosu</div>', unsafe_allow_html=True)
-            st.dataframe(tah_ozet, use_container_width=True, hide_index=True, height=440)
+            kart_basligi("Walk-forward, Working etkisi ve Diebold-Mariano tablosu", "Tabloda arama yapmak için sağ üstteki büyüteci kullanın")
+            if tah_ozet.empty:
+                bos_durum("Denetim tablosu yok", "data/hibrit_tahmin_sonuc.csv dosyasını oluşturan scripti çalıştırın.")
+            else:
+                tablo_goster(tah_ozet, yukseklik=480)
 
     # =========================================================================
-    # SAYFA 7: ABC ANALİZİ & RAPOR
+    # SAYFA 7: ABC ANALİZİ & RAPOR  (Kalıp: Analytics / Reporting)
     # =========================================================================
     elif sayfa == "ABC Analizi & Rapor":
         with st.container(border=True):
-            st.markdown('<div class="bento-title">Otomatik Yönetici Raporu Dışa Aktarma</div>', unsafe_allow_html=True)
-            st.markdown('<div class="bento-sub">Seçili hammadde, model, güncel stok ve FinBERT haberleriyle anlık rapor üretir.</div>', unsafe_allow_html=True)
+            kart_basligi("Yönetici raporunu dışa aktar", "Seçili hammadde, model, güncel stok ve FinBERT haberleriyle anlık rapor üretir.")
 
             tarih_etiket = datetime.now().strftime("%Y%m%d_%H%M")
             excel_bytes = excel_rapor_uret(
@@ -1453,36 +1688,42 @@ def main():
             r_col1, r_col2 = st.columns(2)
             with r_col1:
                 st.download_button(
-                    label="Çok Sekmeli Excel Raporu İndir (.xlsx)",
+                    label="Excel raporunu indir (.xlsx)",
                     data=excel_bytes,
                     file_name=f"TOMODITY_Rapor_{secili_hid}_{tarih_etiket}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
+                    type="primary",
+                    **genis(),
                 )
             with r_col2:
                 st.download_button(
-                    label="Yönetici Özeti İndir (.html / Yazdırılabilir PDF)",
+                    label="Yönetici özetini indir (.html)",
                     data=html_bytes,
                     file_name=f"TOMODITY_Yonetici_Ozeti_{secili_hid}_{tarih_etiket}.html",
                     mime="text/html",
-                    use_container_width=True,
+                    **genis(),
                 )
 
         c1, c2 = st.columns([1.4, 1])
         with c1:
             with st.container(border=True):
-                st.markdown('<div class="bento-title">Fabrika Envanter Parametreleri (EOQ, ROP, SS)</div>', unsafe_allow_html=True)
-                st.dataframe(env_tablo.reset_index(drop=True), use_container_width=True, hide_index=True)
+                kart_basligi("Fabrika envanter parametreleri", "EOQ, ROP ve güvenlik stoğu (SS)")
+                tablo_goster(env_tablo.reset_index(drop=True), ENV_ETIKET)
         with c2:
             with st.container(border=True):
-                st.markdown('<div class="bento-title">ABC Harcama Dağılımı</div>', unsafe_allow_html=True)
+                kart_basligi("ABC harcama dağılımı", "Yıllık harcamanın hammaddelere göre payı")
                 fig_pie = px.pie(
                     env_tablo.reset_index(), values="yillik_harcama_usd", names="hammadde",
-                    hole=0.6, color="ABC",
-                    color_discrete_map={"A": "#e5c158", "B": "#3b82f6", "C": "#64748b"},
+                    hole=0.62, color="ABC",
+                    color_discrete_map={"A": "#e5c158", "B": "#7c93b8", "C": "#475569"},
                 )
-                fig_pie = dark_plotly_duzeni(fig_pie, yukseklik=300, legend_goster=True)
-                st.plotly_chart(fig_pie, use_container_width=True)
+                fig_pie.update_traces(
+                    textinfo="percent", textfont=dict(size=12, color="#091224"),
+                    marker=dict(line=dict(color="#0f1c34", width=3)), sort=False,
+                )
+                fig_pie = dark_plotly_duzeni(fig_pie, yukseklik=320, legend_goster=True)
+                fig_pie.update_layout(hovermode="closest", legend=dict(orientation="h", yanchor="top", y=-0.02, xanchor="center", x=0.5, font=dict(size=12, color="#b4c0d4")))
+                plotly_goster(fig_pie)
 
 
 if __name__ == "__main__":

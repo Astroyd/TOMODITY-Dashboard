@@ -1,0 +1,11 @@
+# Bu dosyayı proje klasöründe  .streamlit/config.toml  olarak kaydedin.
+[theme]
+base = "dark"
+primaryColor = "#e5c158"
+backgroundColor = "#091224"
+secondaryBackgroundColor = "#0f1c34"
+textColor = "#f8fafc"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
