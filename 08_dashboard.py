@@ -426,6 +426,15 @@ st.markdown("""
     .feed-score.neg b { color: var(--neg); }
     .feed-score.neu b { color: var(--text-2); }
 
+    /* ---------- Sade açıklama ve özet cümlesi ---------- */
+    .takeaway { font-size: 1rem; line-height: 1.55; color: var(--text-2); margin: 0 0 16px 0; max-width: 65ch; }
+    .takeaway b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .plain-list { margin: 0; padding-left: 20px; font-size: 0.875rem; line-height: 1.6; color: var(--text-2); }
+    .plain-list li { margin-bottom: 12px; }
+    .plain-list li:last-child { margin-bottom: 0; }
+    .plain-list b { color: var(--text); font-weight: 500; }
+    div[data-testid="stExpander"] { border: 1px solid var(--line-neutral) !important; border-radius: var(--r-ctl) !important; background: transparent !important; }
+
     /* ---------- Boş durum ---------- */
     .empty { padding: 32px 0; max-width: 56ch; }
     .empty-title { font-size: 1rem; font-weight: 600; line-height: 1.4; color: var(--text); }
@@ -839,6 +848,38 @@ ENV_ETIKET = {
     "yillik_siparis_sayisi": st.column_config.NumberColumn("Yıllık sipariş sayısı", format="%.1f"),
 }
 
+
+
+def model_adi(kod: str) -> str:
+    ozel = {"rop_eoq": "Klasik ROP-EOQ", "sabit_aralik": "Sabit aralıklı sipariş", "mukemmel": "Mükemmel öngörü (teorik)"}
+    return ozel.get(kod, MODEL_KATALOGU.get(kod, {}).get("ad", kod))
+
+
+def yatay_cubuk(adlar: list, degerler: list, secili_ad: str | None, yukseklik: int = 300,
+                para: bool = True, referans: float | None = None, iyi_dusuk: bool = False) -> go.Figure:
+    """Büyükten küçüğe sıralı, yatay, sade çubuk grafiği. Seçili çubuk belirgin gösterilir."""
+    sirali = sorted(zip(adlar, degerler), key=lambda t: t[1], reverse=not iyi_dusuk)
+    sirali = list(reversed(sirali))
+    ad_l = [a for a, _ in sirali]
+    deg_l = [float(v) for _, v in sirali]
+    if iyi_dusuk:
+        renkler = ["#e5c158" if v < (referans if referans is not None else 0) else "#f87171" for v in deg_l]
+    else:
+        renkler = ["#e5c158" if v >= 0 else "#f87171" for v in deg_l]
+    opak = [1.0 if (secili_ad is None or a == secili_ad) else 0.5 for a in ad_l]
+    metin = [f"${v:+,.0f}" if para else f"{v:.2f}" for v in deg_l]
+    fig = go.Figure(go.Bar(
+        x=deg_l, y=ad_l, orientation="h", marker_color=renkler, marker_opacity=opak,
+        text=metin, textposition="outside", textfont=dict(size=12, color="#b4c0d4"), cliponaxis=False,
+        hovertemplate="%{x:$,.0f}" if para else "%{x:.2f}",
+    ))
+    fig = dark_plotly_duzeni(fig, yukseklik=yukseklik)
+    fig.update_layout(hovermode="closest", margin=dict(l=8, r=64, t=8, b=8), bargap=0.35)
+    fig.update_xaxes(showgrid=True, gridcolor="rgba(148,163,184,0.12)", tickprefix="$" if para else "", zeroline=False)
+    fig.update_yaxes(showgrid=False, tickfont=dict(size=12, color="#b4c0d4"))
+    zero = referans if referans is not None else 0
+    fig.add_vline(x=zero, line_color="rgba(248,250,252,0.55)", line_width=1)
+    return fig
 
 
 @st.cache_data
@@ -1483,43 +1524,61 @@ def main():
         with bk4:
             kpi_karti("Net nakit kazancı", f"${butce_net_kar_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%", f"{ekstra_alinabilen_ton:+.2f} ton ek hammadde", "pos" if butce_net_kar_usd >= 0 else "neg")
 
-        bc1, bc2 = st.columns([1.3, 1])
         if sim_alt.empty:
-            with bc1:
-                with st.container(border=True):
-                    bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
+            with st.container(border=True):
+                bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
         else:
-            b_df = sim_alt[sim_alt["politika"] != "mukemmel"].copy()
-            b_df["Model harcaması ($)"] = (toplam_donem_butce * (1.0 + b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
-            b_df["Net kâr ($)"] = (toplam_donem_butce * (-b_df["rop_eoq_e_gore_pct"] / 100.0)).round(0)
-            b_df["Tonaj farkı (T)"] = (b_df["Net kâr ($)"] / f_guncel).round(2)
+            b_df = sim_alt[~sim_alt["politika"].isin(["mukemmel", "rop_eoq", "sabit_aralik"])].copy()
+            b_df["kazanc"] = toplam_donem_butce * (-b_df["rop_eoq_e_gore_pct"] / 100.0)
+            b_df["ton"] = b_df["kazanc"] / f_guncel
+            b_df["ad"] = b_df["politika"].map(model_adi)
+            en_iyi = b_df.loc[b_df["kazanc"].idxmax()]
+            secili_b = b_df[b_df["politika"] == secili_model]
+
+            if not secili_b.empty:
+                sv = float(secili_b["kazanc"].iloc[0])
+                if sv >= 0:
+                    cumle = f"Seçili model (<b>{escape(model_adi(secili_model))}</b>) bu bütçede klasik yönteme göre yaklaşık <b>${sv:,.0f}</b> tasarruf ettirir."
+                else:
+                    cumle = f"Seçili model (<b>{escape(model_adi(secili_model))}</b>) bu bütçede klasik yönteme göre yaklaşık <b>${-sv:,.0f}</b> daha fazla harcatır."
+            else:
+                cumle = "Seçili model için bu lojistik çarpanında sonuç yok."
+            if float(en_iyi["kazanc"]) > 0:
+                cumle += f" En yüksek kazanç <b>{escape(str(en_iyi['ad']))}</b> modelinde: <b>${float(en_iyi['kazanc']):,.0f}</b>."
+
+            bc1, bc2 = st.columns([1.7, 1])
             with bc1:
                 with st.container(border=True):
-                    kart_basligi(f"${toplam_donem_butce:,.0f} bütçede modellerin nakit karşılaştırması")
-                    tbl = b_df[["politika", "kalib_beta", "Model harcaması ($)", "Net kâr ($)", "Tonaj farkı (T)", "hizmet_duzeyi"]].copy()
-                    tbl["hizmet_duzeyi"] = tbl["hizmet_duzeyi"] * 100.0
-                    tablo_goster(tbl, {
-                        **SIM_ETIKET,
-                        "Model harcaması ($)": st.column_config.NumberColumn("Model harcaması ($)", format="$%.0f"),
-                        "Net kâr ($)": st.column_config.NumberColumn("Net kâr ($)", format="$%.0f"),
-                        "Tonaj farkı (T)": st.column_config.NumberColumn("Tonaj farkı (T)", format="%.2f"),
-                    })
+                    kart_basligi(f"${toplam_donem_butce:,.0f} bütçede hangi model ne kadar kazandırır?",
+                                 "Klasik yönteme göre tasarruf. Altın çubuk kazanç, kırmızı çubuk fazla harcama demektir.")
+                    html_yaz(f'<p class="takeaway">{cumle}</p>')
+                    fig_b = yatay_cubuk(list(b_df["ad"]), list(b_df["kazanc"]), model_adi(secili_model),
+                                        yukseklik=max(220, 56 * len(b_df) + 40))
+                    plotly_goster(fig_b)
             with bc2:
                 with st.container(border=True):
-                    kart_basligi("Modellerin net kâr katkısı ($ USD)", "Seçili model belirgin gösterilir")
-                    b_plot = b_df[b_df["politika"] != "rop_eoq"].copy()
-                    renk_b = ["#e5c158" if v >= 0 else "#f87171" for v in b_plot["Net kâr ($)"]]
-                    opaklik = [1.0 if p == secili_model else 0.55 for p in b_plot["politika"]]
-                    fig_b = go.Figure(go.Bar(
-                        x=b_plot["politika"], y=b_plot["Net kâr ($)"], marker_color=renk_b, marker_opacity=opaklik,
-                        text=b_plot["Net kâr ($)"], texttemplate="$%{text:,.0f}", textposition="outside",
-                        textfont=dict(size=12, color="#b4c0d4"), cliponaxis=False,
-                        hovertemplate="%{y:$,.0f}",
-                    ))
-                    fig_b = dark_plotly_duzeni(fig_b, yukseklik=320)
-                    fig_b.update_layout(hovermode="closest", margin=dict(l=8, r=8, t=24, b=8))
-                    fig_b.update_yaxes(tickprefix="$")
-                    plotly_goster(fig_b)
+                    kart_basligi("Nasıl okunur?")
+                    html_yaz("""
+                        <ul class="plain-list">
+                            <li><b>Sıfır çizgisi klasik yöntemdir.</b> Çubuklar, her modelin klasik ROP-EOQ yönteminden ne kadar iyi ya da kötü olduğunu gösterir.</li>
+                            <li><b>Rakamlar bütçenize göre ölçeklenir.</b> 2020–2024 simülasyonundaki tasarruf oranı, seçtiğiniz bütçeye uygulanır.</li>
+                            <li><b>Bu bir tahmin değil, geçmiş performanstır.</b> Gelecekteki kazancı garanti etmez.</li>
+                        </ul>
+                    """)
+
+            with st.expander("Ayrıntılı tabloyu göster"):
+                tbl = b_df[["ad", "kalib_beta", "kazanc", "ton", "hizmet_duzeyi"]].copy()
+                tbl["harcama"] = toplam_donem_butce - tbl["kazanc"]
+                tbl["hizmet_duzeyi"] = tbl["hizmet_duzeyi"] * 100.0
+                tbl = tbl[["ad", "harcama", "kazanc", "ton", "hizmet_duzeyi", "kalib_beta"]].sort_values("kazanc", ascending=False)
+                tablo_goster(tbl, {
+                    "ad": st.column_config.TextColumn("Model"),
+                    "harcama": st.column_config.NumberColumn("Toplam harcama ($)", format="$%.0f"),
+                    "kazanc": st.column_config.NumberColumn("Klasik yönteme göre kazanç ($)", format="$%.0f"),
+                    "ton": st.column_config.NumberColumn("Ek hammadde (ton)", format="%.2f"),
+                    "hizmet_duzeyi": st.column_config.NumberColumn("Hizmet düzeyi (%)", format="%.2f"),
+                    "kalib_beta": st.column_config.NumberColumn("Beta", format="%.2f"),
+                })
 
     # =========================================================================
     # SAYFA 3: HABER & DUYGU ANALİZİ  (Kalıp: Inbox / Activity Feed)
@@ -1628,18 +1687,45 @@ def main():
     # SAYFA 5: ENVANTER & BACKTEST  (Kalıp: Analytics / Reporting)
     # =========================================================================
     elif sayfa == "Envanter & Backtest":
-        with st.container(border=True):
-            kart_basligi("Simülasyon sonuçları", f"2020–2024 out-of-sample, lojistik çarpanı {s_carpan}x, shift=1")
-            if sim_alt.empty:
+        if sim_alt.empty:
+            with st.container(border=True):
                 bos_durum("Simülasyon sonucu yok", "Kenar çubuğundan başka bir lojistik çarpanı seçin.")
-            else:
-                sim_goster = sim_alt.copy()
-                if "hizmet_duzeyi" in sim_goster.columns:
-                    sim_goster["hizmet_duzeyi"] = sim_goster["hizmet_duzeyi"] * 100.0
-                tablo_goster(sim_goster, SIM_ETIKET)
+        else:
+            klasik_s = sim_alt[sim_alt["politika"] == "rop_eoq"]
+            klasik_siparis = float(klasik_s["yillik_siparis"].iloc[0]) if not klasik_s.empty else None
+            secili_s = sim_alt[sim_alt["politika"] == secili_model]
+            ai_siparis = float(secili_s["yillik_siparis"].iloc[0]) if not secili_s.empty else None
+
+            ek1, ek2, ek3 = st.columns(3)
+            with ek1:
+                kpi_karti("Net tasarruf (2020–2024)", f"${sim_tasarruf_usd:+,.0f}", f"{sim_tasarruf_pct:+.2f}%",
+                          "Klasik EOQ politikasına göre", "pos" if sim_tasarruf_usd >= 0 else "neg")
+            with ek2:
+                kpi_karti("Hizmet düzeyi", f"%{sim_hizmet:.2f}", f"Hedef %{hedef_hizmet}",
+                          "Talebin stoktan karşılanma oranı", "pos" if sim_hizmet >= hedef_hizmet else "neg")
+            with ek3:
+                kpi_karti("Yıllık sipariş sayısı", f"{ai_siparis:.1f}" if ai_siparis is not None else "-",
+                          f"Klasik: {klasik_siparis:.1f}" if klasik_siparis is not None else "Klasik: -",
+                          "Seçili model, yılda ortalama", "neu")
+
+            with st.container(border=True):
+                kart_basligi("Hangi politika en çok kazandırdı?",
+                             f"2020–2024 test dönemi, lojistik çarpanı {s_carpan}x. Sıfır çizgisi klasik ROP-EOQ yöntemidir.")
+                s_rows = sim_alt[~sim_alt["politika"].isin(["mukemmel", "rop_eoq", "sabit_aralik"])].copy()
+                if s_rows.empty:
+                    bos_durum("Karşılaştırılacak model yok", "Bu seçim için yalnızca klasik politika kaydı var.")
+                else:
+                    fig_k = yatay_cubuk([model_adi(p) for p in s_rows["politika"]], list(s_rows["tasarruf_usd"]),
+                                        model_adi(secili_model), yukseklik=max(220, 56 * len(s_rows) + 40))
+                    plotly_goster(fig_k)
+                with st.expander("Tüm sonuçları tablo olarak göster"):
+                    sim_goster = sim_alt.copy()
+                    if "hizmet_duzeyi" in sim_goster.columns:
+                        sim_goster["hizmet_duzeyi"] = sim_goster["hizmet_duzeyi"] * 100.0
+                    tablo_goster(sim_goster, SIM_ETIKET)
 
         with st.container(border=True):
-            kart_basligi("Depo stok seviyesi ve sipariş zamanlaması", "Seçili model ile klasik ROP-EOQ politikasının karşılaştırması")
+            kart_basligi("Depo stok seviyesi", "Seçili model ile klasik ROP-EOQ politikasında stoğun zaman içindeki seyri")
             st_rop = sim_stok[(sim_stok["hammadde_id"] == secili_hid) & (sim_stok["politika"] == "rop_eoq")]
             st_ai = sim_stok[(sim_stok["hammadde_id"] == secili_hid) & (sim_stok["politika"] == secili_model)]
             if st_ai.empty and st_rop.empty:
@@ -1647,22 +1733,72 @@ def main():
             else:
                 fig_st = go.Figure()
                 if not st_ai.empty:
-                    fig_st.add_trace(go.Scatter(x=st_ai["tarih"], y=st_ai["stok_ton"], mode="lines", name=secili_model, line=dict(color="#e5c158", width=2.5), fill="tozeroy", fillcolor="rgba(229,193,88,0.08)", hovertemplate="%{y:,.1f} T"))
+                    fig_st.add_trace(go.Scatter(x=st_ai["tarih"], y=st_ai["stok_ton"], mode="lines", name=model_adi(secili_model), line=dict(color="#e5c158", width=2.5), fill="tozeroy", fillcolor="rgba(229,193,88,0.08)", hovertemplate="%{y:,.1f} T"))
                 if not st_rop.empty:
                     fig_st.add_trace(go.Scatter(x=st_rop["tarih"], y=st_rop["stok_ton"], mode="lines", name="Klasik ROP-EOQ", line=dict(color="#94a3b8", width=1.5, dash="dot"), hovertemplate="%{y:,.1f} T"))
-                fig_st = dark_plotly_duzeni(fig_st, yukseklik=360, legend_goster=True)
+                fig_st = dark_plotly_duzeni(fig_st, yukseklik=340, legend_goster=True)
                 plotly_goster(fig_st)
 
     # =========================================================================
     # SAYFA 6: İSTATİSTİKSEL DENETİM  (Kalıp: List / Index)
     # =========================================================================
     elif sayfa == "İstatistiksel Denetim":
-        with st.container(border=True):
-            kart_basligi("Walk-forward, Working etkisi ve Diebold-Mariano tablosu", "Tabloda arama yapmak için sağ üstteki büyüteci kullanın")
-            if tah_ozet.empty:
+        if tah_ozet.empty:
+            with st.container(border=True):
                 bos_durum("Denetim tablosu yok", "data/hibrit_tahmin_sonuc.csv dosyasını oluşturan scripti çalıştırın.")
+        else:
+            kolonlar = list(tah_ozet.columns)
+            model_kol = "model" if "model" in kolonlar else None
+            oran_kol = "ar1_e_oran" if "ar1_e_oran" in kolonlar else None
+            p_kol = next((k for k in kolonlar if "dm" in k.lower() and "p" in k.lower().replace("dm", "")), None)
+
+            if model_kol and oran_kol:
+                d = tah_ozet.copy()
+                d[oran_kol] = pd.to_numeric(d[oran_kol], errors="coerce")
+                d = d.dropna(subset=[oran_kol])
+                d = d[d[model_kol] != "ar1_working"]
+                ozet = d.groupby(model_kol)[oran_kol].mean().sort_values()
+                gecen = int((ozet < 1).sum())
+
+                sk1, sk2, sk3 = st.columns(3)
+                with sk1:
+                    kpi_karti("Referansı geçen model", f"{gecen} / {len(ozet)}", "Ortalama", "Basit referans modelden düşük hata oranı", "pos" if gecen > 0 else "neg")
+                with sk2:
+                    if len(ozet):
+                        kpi_karti("En iyi model", model_adi(str(ozet.index[0])), f"{ozet.iloc[0]:.2f}", "Referansa göre ortalama hata oranı", "pos" if ozet.iloc[0] < 1 else "neg")
+                with sk3:
+                    if p_kol:
+                        pv = pd.to_numeric(d[p_kol], errors="coerce")
+                        anlamli = int(((pv < 0.05) & (d[oran_kol] < 1)).sum())
+                        kpi_karti("İstatistiksel olarak anlamlı üstünlük", f"{anlamli} / {len(d)}", "p < 0,05", "Diebold-Mariano testine göre senaryo sayısı", "neu")
+                    else:
+                        kpi_karti("Karşılaştırılan senaryo", f"{len(d)}", "Toplam", "Model, hammadde ve ufuk kombinasyonları", "neu")
+
+                sc1, sc2 = st.columns([1.7, 1])
+                with sc1:
+                    with st.container(border=True):
+                        kart_basligi("Modeller basit referansı geçiyor mu?",
+                                     "Her çubuk, modelin hata oranının referans modele bölümüdür. 1'in altı daha az hata demektir.")
+                        fig_s = yatay_cubuk([model_adi(str(k)) for k in ozet.index], list(ozet.values), None,
+                                            yukseklik=max(220, 56 * len(ozet) + 40), para=False, referans=1.0, iyi_dusuk=True)
+                        fig_s.update_xaxes(range=[0, max(1.2, float(ozet.max()) * 1.15)])
+                        plotly_goster(fig_s)
+                with sc2:
+                    with st.container(border=True):
+                        kart_basligi("Bu sayfa ne anlatıyor?")
+                        html_yaz("""
+                            <ul class="plain-list">
+                                <li><b>Referans model</b> en basit kontrol modelidir (Lag-1 otoregresyon). Diğer modellerin ona göre ne kadar iyileştirme getirdiği ölçülür.</li>
+                                <li><b>Altın çubuk</b> modelin referanstan daha az hata yaptığını, <b>kırmızı çubuk</b> daha çok hata yaptığını gösterir.</li>
+                                <li><b>Walk-forward</b> testi, modelin her tahmini yalnızca o güne kadar bilinen veriyle yaptığı anlamına gelir; geleceği önceden görmez.</li>
+                            </ul>
+                        """)
             else:
-                tablo_goster(tah_ozet, yukseklik=480)
+                with st.container(border=True):
+                    bos_durum("Özet çıkarılamadı", "Tabloda model ve ar1_e_oran sütunları bulunamadı; ayrıntılar aşağıdaki tabloda.")
+
+            with st.expander("Tüm denetim tablosunu göster", expanded=not (model_kol and oran_kol)):
+                tablo_goster(tah_ozet, yukseklik=420)
 
     # =========================================================================
     # SAYFA 7: ABC ANALİZİ & RAPOR  (Kalıp: Analytics / Reporting)
