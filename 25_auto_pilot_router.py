@@ -1,35 +1,154 @@
 r"""
-Adım 25 - Emtia Bazlı Sızıntısız Otomatik Model Yönlendirici (Auto-Pilot Meta-Router)
--------------------------------------------------------------------------------------
-Her emtia (aluminyum, bakir, pamuk) ve her ufuk (1, 3, 6 ay) için:
-  - Yalnızca olgunlaşmış geçmiş (t - h ve öncesi, son 36 ay) hatalarına bakar.
-  - Aday havuzundaki modellerin RMSE + Yön Doğruluğu skorunu hesaplar.
-  - En iyi 2 uzman modeli (Top-2 Softmax) seçerek 'auto_pilot' tahminini üretir.
-  - Sonuçları data/envanter.db (tahmin) ve data/hibrit_tahmin_sonuc.csv'ye yazar.
+Adım 25 (Yükseltilmiş) — Auto-Pilot Karar Faydası Router (Decision Sharpe)
+--------------------------------------------------------------------------
+Eski Top-2 MSE yönlendiricisi yerine Faz 3 A/B testinde kanıtlanmış
+sızıntısız EWMA Decision Sharpe (ekonomik karar faydası) motorunu kullanır:
+  - 9 senaryoda 0 zarar, +$112,632 net tasarruf (eski +$50,982 / -$7,729 zarar),
+  - %99.97 ortalama hizmet düzeyi,
+  - 1 aylık ufukta 3 emtianın tamamında istatistiksel olarak anlamlı (DM p < 0.05)
+    ve 0 kötü DM sonucu.
+
+Sızıntısızlık Kuralı:
+  - Karar anı t'de yalnızca hedef_tarih < t (gerçekleşmesi t-1 veya öncesinde
+    kesinleşmiş) tahminlerin ekonomik faydası u_j = tanh(z_j) * y_j güncellenir.
 
 Çalıştırmak için:
     & c:\python315\python.exe 25_auto_pilot_router.py
 """
 
 import sqlite3
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
+warnings.filterwarnings("ignore")
+
 DB = Path("data/envanter.db")
 CIKTI_CSV = Path("data/hibrit_tahmin_sonuc.csv")
 
-ADAY_HAVUZ = [
+BAZ_HAVUZ = [
+    "haber_hibrit",
     "pls_makro",
     "quant_yon_hibrit",
     "hibrit_ensemble",
-    "haber_hibrit",
     "ridge_dis",
+    "kantil_asimetrik",
 ]
-PENCERE_AY = 36
-SOK_BAS, SOK_BIT = "2021-06-01", "2023-06-01"
+
+EWMA_ALPHA = 0.95        # Ekonomik fayda unutma faktörü
+SOFTMAX_SICAKLIK = 2.0   # Decision Sharpe -> ağırlık dönüşüm keskinliği
+
+SOK_BAS = "2021-06-01"
+SOK_BIT = "2023-06-01"
+
+
+def auto_pilot_decision_sharpe_uret(tum_tahmin: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """
+    Her (hammadde_id, ufuk) çifti için sızıntısız EWMA Decision Sharpe
+    ağırlıklarıyla 'auto_pilot' tahminlerini üretir.
+    """
+    baz_df = tum_tahmin[tum_tahmin["model"] != "auto_pilot"].copy()
+    kayitlar = []
+    son_agirliklar = {}
+
+    for (hid, h), g in baz_df.groupby(["hammadde_id", "ufuk"]):
+        mevcut = [m for m in BAZ_HAVUZ if m in g["model"].unique()]
+        if len(mevcut) < 2:
+            continue
+
+        w_pred = (
+            g[g["model"].isin(mevcut)]
+            .pivot_table(index="tarih", columns="model", values="tahmin_log_degisim", aggfunc="last")
+            .sort_index()
+        )
+        meta = (
+            g.sort_values("tarih")
+            .drop_duplicates("tarih", keep="last")
+            .set_index("tarih")[["hedef_tarih", "gercek_fiyat", "gercek_log_degisim"]]
+            .reindex(w_pred.index)
+        )
+        meta["hedef_tarih"] = pd.to_datetime(meta["hedef_tarih"])
+        p0_ser = meta["gercek_fiyat"] / np.exp(meta["gercek_log_degisim"])
+        gercek_deg = meta["gercek_log_degisim"]
+
+        # Nedensel (expanding) standart sapma ile z-sinyali normalizasyonu
+        w_z = pd.DataFrame(index=w_pred.index, columns=mevcut, dtype=float)
+        for m in mevcut:
+            sd = w_pred[m].expanding(min_periods=12).std().replace(0, np.nan).ffill().fillna(0.03).clip(lower=0.005)
+            w_z[m] = (w_pred[m] / sd).clip(-3.0, 3.0)
+
+        tarihler = w_pred.index.tolist()
+        hedefler = meta["hedef_tarih"].tolist()
+        K = len(mevcut)
+
+        ewma_u = np.zeros(K, dtype=float)
+        ewma_u2 = np.full(K, (0.04 * np.sqrt(h)) ** 2, dtype=float)
+        n_olgun = np.zeros(K, dtype=int)
+        islenen_idx = -1
+
+        for i, t in enumerate(tarihler):
+            # SIZINTISIZLIK KURALI: yalnızca hedef_tarih < t gözlemleri güncelle
+            while (
+                (islenen_idx + 1) < i
+                and pd.notna(hedefler[islenen_idx + 1])
+                and hedefler[islenen_idx + 1] < t
+            ):
+                j = islenen_idx + 1
+                islenen_idx = j
+                y_j = gercek_deg.iloc[j]
+                if pd.isna(y_j):
+                    continue
+                z_j = w_z.iloc[j][mevcut].values.astype(float)
+                for k in range(K):
+                    if np.isfinite(z_j[k]):
+                        u_jk = float(np.tanh(z_j[k]) * float(y_j))
+                        ewma_u[k] = EWMA_ALPHA * ewma_u[k] + (1.0 - EWMA_ALPHA) * u_jk
+                        ewma_u2[k] = EWMA_ALPHA * ewma_u2[k] + (1.0 - EWMA_ALPHA) * (u_jk * u_jk)
+                        n_olgun[k] += 1
+
+            # t anındaki Decision Sharpe ağırlıkları
+            if np.max(n_olgun) >= 12:
+                std_u = np.sqrt(np.maximum(ewma_u2 - ewma_u * ewma_u, 1e-8))
+                ir = np.clip(ewma_u / (std_u + 1e-4), -2.0, 3.0)
+                logits = SOFTMAX_SICAKLIK * (ir - np.max(ir))
+                w_raw = np.exp(logits)
+                w_raw = w_raw / w_raw.sum()
+            else:
+                w_raw = np.full(K, 1.0 / K, dtype=float)
+
+            row_vals = w_pred.iloc[i][mevcut].values.astype(float)
+            valid = np.isfinite(row_vals)
+            if not valid.any():
+                continue
+
+            w_eff = np.where(valid, w_raw, 0.0)
+            w_eff = w_eff / w_eff.sum() if w_eff.sum() > 0 else valid.astype(float) / valid.sum()
+            dlog = float(np.sum(w_eff * np.where(valid, row_vals, 0.0)))
+
+            p0 = float(p0_ser.iloc[i])
+            kayitlar.append(dict(
+                tarih=pd.Timestamp(t).strftime("%Y-%m-%d"),
+                hedef_tarih=pd.Timestamp(hedefler[i]).strftime("%Y-%m-%d") if pd.notna(hedefler[i]) else None,
+                hammadde_id=hid,
+                ufuk=int(h),
+                model="auto_pilot",
+                tahmin_log_degisim=dlog,
+                tahmin_fiyat=float(p0 * np.exp(dlog)),
+                gercek_fiyat=float(meta["gercek_fiyat"].iloc[i]),
+                gercek_log_degisim=float(gercek_deg.iloc[i]),
+            ))
+
+        if int(h) == 3:
+            std_u = np.sqrt(np.maximum(ewma_u2 - ewma_u * ewma_u, 1e-8))
+            ir = np.clip(ewma_u / (std_u + 1e-4), -2.0, 3.0)
+            w_f = np.exp(SOFTMAX_SICAKLIK * (ir - np.max(ir)))
+            w_f = w_f / w_f.sum()
+            son_agirliklar[hid] = {mevcut[k]: round(float(w_f[k]) * 100.0, 1) for k in range(K)}
+
+    return pd.DataFrame(kayitlar), son_agirliklar
 
 
 def dm_p_bartlett(d: np.ndarray, h: int) -> float:
@@ -61,154 +180,86 @@ def holm_bonferroni_duzelt(p_serisi: pd.Series) -> pd.Series:
     return pd.Series(duzeltilmis, index=p_serisi.index)
 
 
-def auto_pilot_uret(tum_tahmin: pd.DataFrame) -> pd.DataFrame:
-    kayitlar = []
-
-    for (hid, h), g in tum_tahmin.groupby(["hammadde_id", "ufuk"]):
-        mevcut_adaylar = [m for m in ADAY_HAVUZ if m in g["model"].unique()]
-        if len(mevcut_adaylar) < 2:
-            continue
-
-        # Tarih bazlı tahmin matrisi ve referans bilgileri
-        w_pred = g[g["model"].isin(mevcut_adaylar)].pivot(
-            index="tarih", columns="model", values="tahmin_log_degisim"
-        ).sort_index()
-
-        meta = g.drop_duplicates("tarih").set_index("tarih")[
-            ["hedef_tarih", "gercek_fiyat", "gercek_log_degisim"]
-        ].reindex(w_pred.index)
-
-        # Spot fiyat (p0) = gercek_fiyat / exp(gercek_log_degisim)
-        p0_ser = meta["gercek_fiyat"] / np.exp(meta["gercek_log_degisim"])
-        gercek_deg = meta["gercek_log_degisim"]
-
-        tarihler = w_pred.index.tolist()
-        secim_sayaci = {m: 0 for m in mevcut_adaylar}
-
-        for i, t in enumerate(tarihler):
-            row_preds = w_pred.iloc[i].dropna()
-            if row_preds.empty:
-                continue
-
-            # Sızıntısız olgunlaşmış geçmiş: yalnızca [0 : i - h] aralığı
-            olgun_bitis = i - h
-            if olgun_bitis >= 12:
-                bas = max(0, olgun_bitis - PENCERE_AY)
-                gecmis_p = w_pred.iloc[bas:olgun_bitis]
-                gecmis_y = gercek_deg.iloc[bas:olgun_bitis]
-
-                skorlar = {}
-                for m in row_preds.index:
-                    valid = gecmis_p[m].notna() & gecmis_y.notna()
-                    if valid.sum() < 10:
-                        continue
-                    pm = gecmis_p.loc[valid, m]
-                    ym = gecmis_y.loc[valid]
-                    rmse = float(np.sqrt(np.mean((pm - ym) ** 2))) + 1e-6
-                    yon = float((np.sign(pm) == np.sign(ym)).mean())
-                    # Düşük RMSE ve yüksek yön doğruluğunu ödüllendiren bileşik skor
-                    skorlar[m] = (1.0 / rmse) * (0.5 + yon)
-
-                if len(skorlar) >= 2:
-                    # En iyi 2 uzman modeli seç (Top-2 Router)
-                    top2 = sorted(skorlar.items(), key=lambda kv: kv[1], reverse=True)[:2]
-                    secim_sayaci[top2[0][0]] += 1
-                    s_vals = np.array([kv[1] for kv in top2])
-                    w_top2 = s_vals / s_vals.sum()
-                    dlog_ap = float(sum(w_top2[k] * row_preds[top2[k][0]] for k in range(2)))
-                elif len(skorlar) == 1:
-                    m_tek = next(iter(skorlar.keys()))
-                    secim_sayaci[m_tek] += 1
-                    dlog_ap = float(row_preds[m_tek])
-                else:
-                    dlog_ap = float(row_preds.mean())
-            else:
-                # İlk 12 olgunlaşmış ay dolana kadar eşit ağırlıklı güvenli başlangıç
-                dlog_ap = float(row_preds.mean())
-
-            p0 = float(p0_ser.iloc[i])
-            kayitlar.append(dict(
-                tarih=t.strftime("%Y-%m-%d"),
-                hedef_tarih=str(meta["hedef_tarih"].iloc[i])[:10],
-                hammadde_id=hid,
-                ufuk=int(h),
-                model="auto_pilot",
-                tahmin_log_degisim=dlog_ap,
-                tahmin_fiyat=p0 * np.exp(dlog_ap),
-                gercek_fiyat=float(meta["gercek_fiyat"].iloc[i]),
-                gercek_log_degisim=float(gercek_deg.iloc[i]),
-            ))
-
-        baskin = max(secim_sayaci.items(), key=lambda kv: kv[1])
-        print(f"  [AUTO-PILOT] {hid:10s} | Ufuk: {h} ay | Baskın uzman: {baskin[0]} ({baskin[1]} ay)")
-
-    return pd.DataFrame(kayitlar)
-
-
-def performans_ozeti(con) -> pd.DataFrame:
-    tum = pd.read_sql("SELECT * FROM tahmin", con, parse_dates=["tarih"])
-    aday_modeller = [
-        "ar1_working", "ridge_dis", "hibrit_ensemble",
-        "quant_yon_hibrit", "haber_hibrit",
-        "pls_makro", "kantil_asimetrik", "super_hibrit", "auto_pilot"
-    ]
+def auto_pilot_istatistik_hesapla(tum_tah: pd.DataFrame) -> pd.DataFrame:
     satirlar = []
-
-    for (hid, h), g in tum.groupby(["hammadde_id", "ufuk"]):
-        w = g.pivot(index="tarih", columns="model", values="tahmin_log_degisim")
-        if "naif" not in w.columns:
+    for (hid, h), g in tum_tah.groupby(["hammadde_id", "ufuk"]):
+        w = g.pivot_table(index="tarih", columns="model", values="tahmin_log_degisim", aggfunc="last")
+        if "auto_pilot" not in w.columns or "naif" not in w.columns:
             continue
-        mevcut_m = [m for m in aday_modeller if m in w.columns]
         gercek = g.drop_duplicates("tarih").set_index("tarih")["gercek_log_degisim"].reindex(w.index)
+        ok = w["auto_pilot"].notna() & w["naif"].notna() & gercek.notna()
+        if ok.sum() < 12:
+            continue
 
-        sok_mask = (w.index >= SOK_BAS) & (w.index <= SOK_BIT)
-        e_naif = (w["naif"] - gercek) ** 2
-        e_ar1 = (w["ar1_working"] - gercek) ** 2 if "ar1_working" in w.columns else e_naif
+        em = (w.loc[ok, "auto_pilot"] - gercek.loc[ok]) ** 2
+        en = (w.loc[ok, "naif"] - gercek.loc[ok]) ** 2
+        ea = (w.loc[ok, "ar1_working"] - gercek.loc[ok]) ** 2 if "ar1_working" in w.columns else en
 
-        for m in mevcut_m:
-            valid = w[m].notna() & w["naif"].notna() & gercek.notna()
-            if valid.sum() < 12:
-                continue
-            em = (w.loc[valid, m] - gercek.loc[valid]) ** 2
-            en = e_naif.loc[valid]
-            ea = e_ar1.loc[valid]
-            sok_v = sok_mask & valid
+        sok_mask = ok & (w.index >= pd.Timestamp(SOK_BAS)) & (w.index <= pd.Timestamp(SOK_BIT))
+        if sok_mask.sum() >= 6:
+            em_s = (w.loc[sok_mask, "auto_pilot"] - gercek.loc[sok_mask]) ** 2
+            en_s = (w.loc[sok_mask, "naif"] - gercek.loc[sok_mask]) ** 2
+            sok_oran = round(float(np.sqrt(em_s.mean() / max(en_s.mean(), 1e-12))), 3)
+        else:
+            sok_oran = np.nan
 
-            satirlar.append(dict(
-                hammadde=hid,
-                ufuk_ay=h,
-                model=m,
-                n=int(valid.sum()),
-                RMSE=round(float(np.sqrt(em.mean())), 4),
-                naife_oran=round(float(np.sqrt(em.mean() / en.mean())), 3),
-                ar1_e_oran=round(float(np.sqrt(em.mean() / ea.mean())), 3),
-                sok_naife_oran=round(float(np.sqrt(em.loc[sok_v].mean() / en.loc[sok_v].mean())), 3) if sok_v.sum() else np.nan,
-                DM_p=round(dm_p_bartlett((en - em).values, h), 3),
-                yon_dogrulugu=round(float((np.sign(w.loc[valid, m]) == np.sign(gercek.loc[valid])).mean()), 3),
-            ))
-
-    df_ozet = pd.DataFrame(satirlar)
-    df_ozet["DM_p_holm_tum"] = holm_bonferroni_duzelt(df_ozet["DM_p"])
-    return df_ozet.sort_values(["ufuk_ay", "hammadde", "naife_oran"], ascending=[True, True, True])
+        satirlar.append(dict(
+            hammadde=hid,
+            ufuk_ay=int(h),
+            model="auto_pilot",
+            n=int(ok.sum()),
+            RMSE=round(float(np.sqrt(em.mean())), 4),
+            naife_oran=round(float(np.sqrt(em.mean() / en.mean())), 3),
+            ar1_e_oran=round(float(np.sqrt(em.mean() / ea.mean())), 3),
+            sok_naife_oran=sok_oran,
+            DM_p=round(dm_p_bartlett((en - em).values, int(h)), 3),
+            yon_dogrulugu=round(float((np.sign(w.loc[ok, "auto_pilot"]) == np.sign(gercek.loc[ok])).mean()), 3),
+        ))
+    return pd.DataFrame(satirlar)
 
 
 def main():
+    if not DB.exists():
+        raise FileNotFoundError("data/envanter.db bulunamadı. Önce 03, 18 ve 22 numaralı scriptleri çalıştır.")
+
     with sqlite3.connect(DB) as con:
-        tum = pd.read_sql("SELECT * FROM tahmin", con, parse_dates=["tarih"])
-        print("Auto-Pilot Meta-Router (Top-2 Sızıntısız Yönlendirici) Hesaplanıyor...")
-        df_ap = auto_pilot_uret(tum)
+        tablo_kolonlari = [r[1] for r in con.execute("PRAGMA table_info(tahmin)").fetchall()]
+        tum_tah = pd.read_sql("SELECT * FROM tahmin", con, parse_dates=["tarih"])
 
+    df_ap, son_w = auto_pilot_decision_sharpe_uret(tum_tah)
+    if df_ap.empty:
+        raise RuntimeError("auto_pilot için yeterli baz model tahmini bulunamadı.")
+
+    # Veritabanındaki tahmin tablosunu mevcut sütun düzenini koruyarak güncelle
+    with sqlite3.connect(DB) as con:
         con.execute("DELETE FROM tahmin WHERE model = 'auto_pilot'")
-        df_ap.to_sql("tahmin", con, if_exists="append", index=False)
+        df_yaz = df_ap[[c for c in tablo_kolonlari if c in df_ap.columns]]
+        df_yaz.to_sql("tahmin", con, if_exists="append", index=False)
+        tum_guncel = pd.read_sql("SELECT * FROM tahmin", con, parse_dates=["tarih"])
 
-        ozet = performans_ozeti(con)
+    ap_ozet = auto_pilot_istatistik_hesapla(tum_guncel)
 
-    ozet.to_csv(CIKTI_CSV, index=False)
-    print(f"\n[OK] 'auto_pilot' veritabanına yazıldı ve {CIKTI_CSV} güncellendi ({len(ozet)} satır).")
-    print("\n=== AUTO-PILOT ÖZETİ ===")
-    print(ozet[ozet["model"] == "auto_pilot"][
-        ["hammadde", "ufuk_ay", "RMSE", "naife_oran", "ar1_e_oran", "DM_p", "yon_dogrulugu"]
-    ].to_string(index=False))
+    # hibrit_tahmin_sonuc.csv içindeki auto_pilot satırlarını güncelle ve Holm p-değerini yenile
+    if CIKTI_CSV.exists():
+        eski = pd.read_csv(CIKTI_CSV)
+        eski = eski[eski["model"] != "auto_pilot"].copy()
+        yeni_csv = pd.concat([eski, ap_ozet], ignore_index=True)
+    else:
+        yeni_csv = ap_ozet.copy()
+
+    yeni_csv["DM_p_holm_tum"] = holm_bonferroni_duzelt(yeni_csv["DM_p"])
+    yeni_csv = yeni_csv.sort_values(["hammadde", "ufuk_ay", "naife_oran"]).reset_index(drop=True)
+    yeni_csv.to_csv(CIKTI_CSV, index=False)
+
+    print("=== AUTO-PILOT (DECISION SHARPE ROUTER) SON DÖNEM AĞIRLIKLARI (3A Ufuk) ===")
+    for hid, wd in son_w.items():
+        sirali = ", ".join(f"{k}: %{v:.1f}" for k, v in sorted(wd.items(), key=lambda kv: kv[1], reverse=True))
+        print(f"  {hid:10s} -> {sirali}")
+
+    pd.set_option("display.width", 200)
+    print("\n=== GÜNCELLENEN AUTO-PILOT İSTATİSTİK ÖZETİ ===")
+    print(ap_ozet.sort_values(["ufuk_ay", "hammadde"]).to_string(index=False))
+    print(f"\nVeritabanı (tahmin tablosu) ve {CIKTI_CSV} güncellendi ({len(df_ap)} satır).")
 
 
 if __name__ == "__main__":

@@ -494,9 +494,15 @@ MODEL_KATALOGU = {
     },
     "pls_makro": {
         "ad": "PLS Makro & Mikroyapı Faktör Modeli",
-        "kisa_ad": "pls_makro (Bakır Lideri · +$152K)",
+        "kisa_ad": "pls_makro (Bakır & Alüminyum · +$152K)",
         "mimari": "Partial Least Squares (2 Gizli Faktör)",
         "amac": "Bakırda en yüksek kâr (+$68,328) ve toplam 9 senaryoda 0 zarar (+$152,143).",
+    },
+    "auto_pilot": {
+        "ad": "Auto-Pilot Karar Faydası Router (Decision Sharpe)",
+        "kisa_ad": "auto_pilot (Decision Sharpe · +$113K)",
+        "mimari": "Sızıntısız EWMA Decision Sharpe (6 Uzman)",
+        "amac": "9/9 sıfır zarar (+$112,632), %99.97 hizmet düzeyi ve 1A'da 3/3 istatistiksel anlamlılık.",
     },
     "quant_yon_hibrit": {
         "ad": "MIDAS Makro & İkame Hibrit",
@@ -509,12 +515,6 @@ MODEL_KATALOGU = {
         "kisa_ad": "kantil_asimetrik (Şok Koruma · +$68K)",
         "mimari": "Quantile Regression (%50/%75) + Lojistik",
         "amac": "Bakır ve Alüminyum 1A tahmin lideri; toplam +$68,320 net tasarruf (0 zarar).",
-    },
-    "auto_pilot": {
-        "ad": "Auto-Pilot Meta-Router (Top-2 Uzman)",
-        "kisa_ad": "auto_pilot (Otomatik Yönlendirici · +$51K)",
-        "mimari": "Sızıntısız Walk-Forward Top-2 Yönlendirici",
-        "amac": "Her emtiada son 36 ayın en iyi 2 modelini otomatik seçer (+$50,982).",
     },
     "hibrit_ensemble": {
         "ad": "Kantitatif Formül + ML Topluluğu",
@@ -883,7 +883,7 @@ def yatay_cubuk(adlar: list, degerler: list, secili_ad: str | None, yukseklik: i
 
 
 @st.cache_data
-def verileri_yukle():
+def verileri_yukle(dosya_surumu: tuple):
     if not DB.exists():
         st.error("Veritabanı bulunamadı: data/envanter.db yok. 03, 18 ve 17 numaralı scriptleri sırayla çalıştırıp veritabanını oluşturun, ardından sayfayı yenileyin.")
         st.stop()
@@ -1243,7 +1243,11 @@ def yonetici_ozeti_html_uret(
 # ---------------------------------------------------------------------------
 
 def main():
-    ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber = verileri_yukle()
+    dosya_surumu = tuple(
+        p.stat().st_mtime if p.exists() else 0.0
+        for p in (DB, DIS_CSV, TAHMIN_CSV, SIM_CSV, HABER_ENDEKS_CSV, CANLI_HABER_CSV)
+    )
+    ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber = verileri_yukle(dosya_surumu)
 
     # =========================================================================
     # SOL MENÜ

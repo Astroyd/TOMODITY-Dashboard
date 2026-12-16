@@ -10,7 +10,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 1,kaucuk,pls_makro,0.25,8145889,17158,-0.21,-0.25,-0.17,0.9958,11.6
 1,kaucuk,kantil_asimetrik,0.25,8141372,21675,-0.27,-0.31,-0.23,0.9978,11.7
 1,kaucuk,super_hibrit,0.25,8147620,15427,-0.19,-0.23,-0.15,0.9977,11.6
-1,kaucuk,auto_pilot,0.4,8153543,9504,-0.12,-0.16,-0.08,0.9946,11.0
+1,kaucuk,auto_pilot,0.0,8163047,0,0.0,0.0,0.0,0.9994,11.9
 1,kaucuk,mukemmel,0.25,8063417,99630,-1.22,-1.26,-1.18,0.9968,11.2
 1,aluminyum,sabit_aralik,0.0,16037262,-88860,0.56,0.54,0.58,0.9981,4.0
 1,aluminyum,rop_eoq,0.0,15948402,0,0.0,0.0,0.0,0.9995,12.0
@@ -23,7 +23,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 1,aluminyum,pls_makro,0.25,15943896,4505,-0.03,-0.05,-0.01,0.9987,11.9
 1,aluminyum,kantil_asimetrik,0.15,15943185,5216,-0.03,-0.05,-0.01,0.9995,12.0
 1,aluminyum,super_hibrit,0.25,15934543,13859,-0.09,-0.11,-0.06,0.9988,11.7
-1,aluminyum,auto_pilot,0.0,15948402,0,0.0,0.0,0.0,0.9995,12.0
+1,aluminyum,auto_pilot,0.15,15944856,3546,-0.02,-0.04,-0.0,0.9994,11.9
 1,aluminyum,mukemmel,0.4,15737610,210791,-1.32,-1.35,-1.29,0.9904,11.4
 1,bakir,sabit_aralik,0.0,22222147,1940,-0.01,-0.03,0.01,0.9976,4.0
 1,bakir,rop_eoq,0.0,22224086,0,0.0,0.0,0.0,0.9995,12.0
@@ -36,7 +36,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 1,bakir,pls_makro,0.15,22210616,13471,-0.06,-0.08,-0.04,0.9991,12.0
 1,bakir,kantil_asimetrik,0.15,22219913,4173,-0.02,-0.04,-0.0,0.9994,12.0
 1,bakir,super_hibrit,0.15,22213046,11040,-0.05,-0.07,-0.03,0.9994,12.0
-1,bakir,auto_pilot,0.0,22224086,0,0.0,0.0,0.0,0.9995,12.0
+1,bakir,auto_pilot,0.15,22215092,8994,-0.04,-0.06,-0.02,0.9995,12.0
 1,bakir,mukemmel,0.25,22051927,172159,-0.77,-0.79,-0.76,0.9971,11.9
 5,kaucuk,sabit_aralik,0.0,8167407,91878,-1.11,-1.16,-1.06,0.9964,4.0
 5,kaucuk,rop_eoq,0.0,8259285,0,0.0,0.0,0.0,0.9998,6.4
@@ -49,7 +49,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 5,kaucuk,pls_makro,0.0,8259285,0,0.0,0.0,0.0,0.9998,6.4
 5,kaucuk,kantil_asimetrik,0.0,8259285,0,0.0,0.0,0.0,0.9998,6.4
 5,kaucuk,super_hibrit,0.4,8225289,33997,-0.41,-0.48,-0.34,0.9978,6.7
-5,kaucuk,auto_pilot,0.25,8256614,2671,-0.03,-0.1,0.03,0.999,6.4
+5,kaucuk,auto_pilot,0.0,8259285,0,0.0,0.0,0.0,0.9998,6.4
 5,kaucuk,mukemmel,0.4,8026066,233219,-2.82,-2.88,-2.77,0.9961,6.3
 5,aluminyum,sabit_aralik,0.0,16091262,-20858,0.13,0.09,0.17,0.9981,4.0
 5,aluminyum,rop_eoq,0.0,16070404,0,0.0,0.0,0.0,0.9998,8.2
@@ -75,7 +75,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 5,bakir,pls_makro,0.25,22310423,38306,-0.17,-0.21,-0.14,0.9992,9.2
 5,bakir,kantil_asimetrik,0.4,22324952,23778,-0.11,-0.14,-0.07,0.9984,8.4
 5,bakir,super_hibrit,0.15,22326311,22419,-0.1,-0.13,-0.07,0.9998,9.2
-5,bakir,auto_pilot,0.0,22348729,0,0.0,0.0,0.0,0.9997,9.6
+5,bakir,auto_pilot,0.25,22317297,31433,-0.14,-0.18,-0.1,0.9995,8.7
 5,bakir,mukemmel,0.4,21982925,365804,-1.64,-1.67,-1.6,0.9957,8.3
 10,kaucuk,sabit_aralik,0.0,8234907,89191,-1.07,-1.13,-1.01,0.9964,4.0
 10,kaucuk,rop_eoq,0.0,8324098,0,0.0,0.0,0.0,0.9998,4.6
@@ -88,7 +88,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 10,kaucuk,pls_makro,0.25,8297755,26343,-0.31,-0.41,-0.22,0.9987,5.0
 10,kaucuk,kantil_asimetrik,0.0,8324098,0,0.0,0.0,0.0,0.9998,4.6
 10,kaucuk,super_hibrit,0.25,8291628,32471,-0.39,-0.47,-0.31,0.9992,4.6
-10,kaucuk,auto_pilot,0.4,8331827,-7729,0.1,0.0,0.19,0.9982,4.5
+10,kaucuk,auto_pilot,0.15,8298724,25375,-0.3,-0.39,-0.22,0.9997,4.6
 10,kaucuk,mukemmel,0.4,8081454,242644,-2.91,-3.0,-2.82,0.9972,4.3
 10,aluminyum,sabit_aralik,0.0,16158762,-6004,0.04,-0.01,0.08,0.9981,4.0
 10,aluminyum,rop_eoq,0.0,16152757,0,0.0,0.0,0.0,0.9998,5.8
@@ -101,7 +101,7 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 10,aluminyum,pls_makro,0.15,16127269,25488,-0.16,-0.22,-0.1,0.9998,5.7
 10,aluminyum,kantil_asimetrik,0.0,16152757,0,0.0,0.0,0.0,0.9998,5.8
 10,aluminyum,super_hibrit,0.15,16122633,30124,-0.19,-0.25,-0.13,0.9998,5.7
-10,aluminyum,auto_pilot,0.15,16128446,24311,-0.15,-0.21,-0.09,0.9999,5.7
+10,aluminyum,auto_pilot,0.15,16124813,27944,-0.17,-0.23,-0.11,0.9999,5.6
 10,aluminyum,mukemmel,0.55,15646018,506739,-3.14,-3.19,-3.08,0.9921,5.3
 10,bakir,sabit_aralik,0.0,22343647,73306,-0.33,-0.36,-0.29,0.9976,4.0
 10,bakir,rop_eoq,0.0,22416952,0,0.0,0.0,0.0,0.9998,6.8
@@ -114,5 +114,5 @@ S_carpani,hammadde,politika,kalib_beta,net_maliyet_usd,tasarruf_usd,rop_eoq_e_go
 10,bakir,pls_makro,0.15,22400402,16551,-0.07,-0.12,-0.03,0.9997,6.6
 10,bakir,kantil_asimetrik,0.15,22403474,13478,-0.06,-0.1,-0.02,0.9997,6.4
 10,bakir,super_hibrit,0.15,22401724,15228,-0.07,-0.11,-0.02,0.9998,6.5
-10,bakir,auto_pilot,0.15,22394727,22225,-0.1,-0.14,-0.05,0.9999,6.5
+10,bakir,auto_pilot,0.15,22401612,15340,-0.07,-0.12,-0.02,0.9999,6.4
 10,bakir,mukemmel,0.55,21885464,531488,-2.37,-2.42,-2.32,0.9936,5.9
