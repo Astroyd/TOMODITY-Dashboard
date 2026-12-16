@@ -1,5 +1,5 @@
 """
-TOMODITY — Bulut Otomatik Veri & FinBERT Haber Güncelleyici
+TOMODITY — Bulut Otomatik Veri, Canlı Vadeli & FinBERT Haber Güncelleyici
 GitHub Actions tarafından günlük olarak çalıştırılır (Doğal Kauçuk, Alüminyum, Bakır).
 """
 
@@ -131,6 +131,15 @@ def fred_haber_endeks_guncelle():
         print(f"[UYARI] FRED güncellemesi atlandı (mevcut dosya korundu): {e}")
 
 
+def canli_vadeli_guncelle():
+    try:
+        import canli_vadeli
+        canli_vadeli.guncelle(sessiz=False)
+    except Exception as e:
+        print(f"[UYARI] Canlı vadeli piyasa güncellemesi atlandı (mevcut dosyalar korundu): {e}")
+
+
 if __name__ == "__main__":
     haberleri_guncelle()
     fred_haber_endeks_guncelle()
+    canli_vadeli_guncelle()

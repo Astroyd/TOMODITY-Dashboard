@@ -1,0 +1,6 @@
+hammadde_id,ad,guncelleme_tarihi,kaynak_sembol,veri_turu,birim,canli_fiyat,son_wb_aylik,son_wb_tarih,ay_ici_fark_pct,nowcast_sinyal_z,son_islem_tarihi,gunluk_degisim_pct,haftalik_5g_pct,aylik_21g_pct,gerceklesen_vol_21g_yillik,yakin_vade_sembol,yakin_vade_fiyat,uzak_vade_sembol,uzak_vade_fiyat,vade_farki_ay,basis_pct,yillik_roll_getiri_pct,egri_rejimi
+bakir,Bakır,2026-12-16 16:17,HG=F (COMEX),Doğrudan Vadeli,USD/ton,11739.62,14474.0,2026-09-01,-18.89,-1.5,2026-12-16,1.55,-4.54,-11.21,35.6,HGH27.CMX,11739.62,HGN27.CMX,12017.4,4,-2.31,-6.93,Contango (Normal Stok)
+aluminyum,Alüminyum,2026-12-16 16:17,ALI=F (COMEX),Doğrudan Vadeli,USD/ton,2756.0,3283.0,2026-09-01,-16.05,-0.47,2026-12-16,-5.23,-4.54,-11.79,30.8,ALIF27.CMX,2842.25,ALIK27.CMX,2696.75,4,5.4,16.19,Backwardation (Kıtlık)
+kaucuk,Doğal Kauçuk,2026-12-16 16:17,BZ=F + THB=X (Vekil),Maliyet & İkame Vekili,USD/ton (Nowcast),2653.31,2750.0,2026-09-01,-3.52,0.13,2026-12-16,0.24,-2.53,-3.54,12.2,BZH27.NYM,83.63,BZN27.NYM,77.74,4,7.58,22.73,Enerji Vekili · Backwardation (Kıtlık)
+petrol_brent,Brent Petrol,2026-12-16 16:17,BZ=F,Makro Referans,USD/varil,83.63,,,-9.53,0.0,2026-12-16,0.55,-6.77,-9.53,32.9,BZ=F,83.63,,,0,,,Referans
+dxy,Dolar Endeksi (DXY),2026-12-16 16:17,DX-Y.NYB,Makro Referans,Endeks,106.31,,,2.8,0.0,2026-12-16,0.36,1.5,2.8,5.1,DX-Y.NYB,106.31,,,0,,,Referans

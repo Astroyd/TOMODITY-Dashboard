@@ -1,0 +1,16 @@
+hammadde_id,sembol,vade_ay_uzaklik,vade_etiket,vade_tarih,fiyat,birim,son_islem_tarihi
+bakir,HGH27.CMX,3,Mar 2027,2027-03-01,11739.62,USD/ton,2026-12-16
+bakir,HGK27.CMX,5,May 2027,2027-05-01,11853.15,USD/ton,2026-12-16
+bakir,HGN27.CMX,7,Tem 2027,2027-07-01,12017.4,USD/ton,2026-12-16
+bakir,HGU27.CMX,9,Eyl 2027,2027-09-01,12138.65,USD/ton,2026-12-16
+bakir,HGZ27.CMX,12,Ara 2027,2027-12-01,12261.01,USD/ton,2026-12-15
+aluminyum,ALIF27.CMX,1,Oca 2027,2027-01-01,2842.25,USD/ton,2026-12-15
+aluminyum,ALIG27.CMX,2,Şub 2027,2027-02-01,2843.25,USD/ton,2026-12-16
+aluminyum,ALIH27.CMX,3,Mar 2027,2027-03-01,2756.0,USD/ton,2026-12-16
+aluminyum,ALIJ27.CMX,4,Nis 2027,2027-04-01,2701.25,USD/ton,2026-12-15
+aluminyum,ALIK27.CMX,5,May 2027,2027-05-01,2696.75,USD/ton,2026-12-15
+kaucuk,BZH27.NYM,3,Mar 2027,2027-03-01,83.63,USD/varil (Brent Vekil),2026-12-16
+kaucuk,BZK27.NYM,5,May 2027,2027-05-01,79.56,USD/varil (Brent Vekil),2026-12-15
+kaucuk,BZN27.NYM,7,Tem 2027,2027-07-01,77.74,USD/varil (Brent Vekil),2026-12-15
+kaucuk,BZU27.NYM,9,Eyl 2027,2027-09-01,76.05,USD/varil (Brent Vekil),2026-12-15
+kaucuk,BZX27.NYM,11,Kas 2027,2027-11-01,74.56,USD/varil (Brent Vekil),2026-12-15
