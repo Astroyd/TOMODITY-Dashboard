@@ -1918,7 +1918,7 @@ def main():
     # =========================================================================
     elif sayfa == "Fiyat Tahminleri":
         with st.container(border=True):
-            secili_ufuk = segment("Tahmin ufku", [1, 3, 6], 3, "ufuk_secimi", lambda x: f"{x} ay")
+            secili_ufuk = segment("Tahmin ufku", [1, 3, 6], 1, "ufuk_secimi", lambda x: f"{x} ay")
 
         t_df = tahmin[
             (tahmin["hammadde_id"] == secili_hid)
