@@ -585,7 +585,7 @@ SAYFALAR = [
 
 SAYFA_ACIKLAMA = {
     "Genel Metrikler": "Seçili hammadde için sipariş kararı, fiyat görünümü ve model performansı.",
-    "Canlı Piyasa & Vadeli Eğri": "Günlük borsa vadeli kapanışları, Working gecikmesi nowcast sapması ve vadeli işlem eğrisi (Backwardation / Contango).",
+    "Canlı Piyasa & Vadeli Eğri": "Güncel borsa fiyatları, vadeli eğri yönü ve tüm portföyün anlık görünümü.",
     "Bütçe Simülatörü": "Kendi bütçenizle AI politikasının klasik EOQ'ya göre ne kazandıracağını hesaplayın.",
     "Haber & Duygu Analizi": "Güncel haber başlıklarının fiyat üzerindeki baskısı ve belirsizlik endeksleri.",
     "Fiyat Tahminleri": "Seçili modelin tahminleri ile gerçekleşen fiyatın karşılaştırması.",
@@ -1533,89 +1533,84 @@ def main():
                     politika_tablosu(sim_alt, secili_model)
 
     # =========================================================================
-    # SAYFA 1B: CANLI PİYASA & VADELİ EĞRİ (BASIS / NOWCASTING)
+    # SAYFA 1B: CANLI PİYASA & VADELİ EĞRİ (SADELEŞTİRİLMİŞ GÖRÜNÜM)
     # =========================================================================
     elif sayfa == "Canlı Piyasa & Vadeli Eğri":
-        ust_c1, ust_c2 = st.columns([3.0, 1.0])
+        ust_c1, ust_c2 = st.columns([3.2, 1.0])
         with ust_c1:
             if canli_satir is not None:
                 st.caption(
-                    f"Kaynak: **{canli_satir['kaynak_sembol']}** ({canli_satir['veri_turu']}) · "
-                    f"Son işlem günü: **{canli_satir['son_islem_tarihi']}** · "
-                    f"Güncelleme: **{canli_satir['guncelleme_tarihi']}**"
+                    f"Kaynak: **{canli_satir['kaynak_sembol']}** · "
+                    f"Son işlem: **{canli_satir['son_islem_tarihi']}**"
                 )
             else:
-                st.caption("Henüz canlı vadeli piyasa verisi çekilmedi. Sağdaki düğmeyle anlık güncelleyebilirsiniz.")
+                st.caption("Canlı piyasa verisi henüz çekilmedi.")
         with ust_c2:
-            if st.button("Canlı vadeli verileri güncelle", type="primary", **genis()):
-                with st.spinner("Günlük vadeli kapanışlar ve vadeli eğriler çekiliyor…"):
+            if st.button("Verileri güncelle", type="primary", **genis()):
+                with st.spinner("Güncel piyasa verileri çekiliyor…"):
                     try:
                         import canli_vadeli
                         canli_vadeli.guncelle(sessiz=True)
                         st.cache_data.clear()
                     except Exception as e:
-                        st.error(f"Canlı veri güncellenemedi: {e}")
+                        st.error(f"Güncellenemedi: {e}")
                 st.rerun()
 
         if canli_satir is None:
             with st.container(border=True):
                 bos_durum(
-                    "Canlı vadeli piyasa verisi bulunamadı",
-                    "Yukarıdaki 'Canlı vadeli verileri güncelle' düğmesine basın veya terminalde 'canli_vadeli.py' dosyasını çalıştırın.",
+                    "Canlı piyasa verisi bulunamadı",
+                    "Sağ üstteki 'Verileri güncelle' düğmesine basın veya terminalde 'canli_vadeli.py' çalıştırın.",
                 )
         else:
             c_fiyat = float(canli_satir["canli_fiyat"])
             wb_fiyat = float(canli_satir["son_wb_aylik"]) if pd.notna(canli_satir.get("son_wb_aylik")) else float(m_bilgi["guncel_fiyat_usd"])
             ay_ici = float(canli_satir["ay_ici_fark_pct"])
             gun_deg = float(canli_satir["gunluk_degisim_pct"])
-            haf_deg = float(canli_satir["haftalik_5g_pct"])
-            ay21_deg = float(canli_satir["aylik_21g_pct"])
-            vol21 = float(canli_satir["gerceklesen_vol_21g_yillik"])
             roll_y = float(canli_satir["yillik_roll_getiri_pct"]) if pd.notna(canli_satir.get("yillik_roll_getiri_pct")) else np.nan
-            egri_rej = str(canli_satir.get("egri_rejimi", "Eğri Verisi Yok"))
 
-            ck1, ck2, ck3, ck4 = st.columns(4)
+            if pd.notna(roll_y) and roll_y >= 1.5:
+                egri_kisa, egri_alt, egri_tip = "Kıtlık (Backwardation)", "Yakın vade pahalı · Erken alımı izle", "neg"
+            elif pd.notna(roll_y) and roll_y <= -1.5:
+                egri_kisa, egri_alt, egri_tip = "Bol Stok (Contango)", "Uzak vade pahalı · Sabırlı alım uygun", "pos"
+            else:
+                egri_kisa, egri_alt, egri_tip = "Dengeli Eğri", "Yakın ve uzak vade yakın", "neu"
+
+            # 3 sade KPI kartı
+            ck1, ck2, ck3 = st.columns(3)
             with ck1:
                 kpi_karti(
-                    f"Canlı {m_bilgi['hammadde']} ({canli_satir['veri_turu']})",
-                    f"${c_fiyat:,.1f}/T",
+                    f"Canlı {m_bilgi['hammadde']}",
+                    f"${c_fiyat:,.0f}/T",
                     f"{gun_deg:+.2f}%",
-                    f"Günlük değişim · {canli_satir['kaynak_sembol']}",
+                    "Günlük değişim",
                     "neg" if gun_deg > 0 else "pos",
                 )
             with ck2:
                 kpi_karti(
-                    "Ay-içi sapma (Nowcast)",
-                    f"{ay_ici:+.2f}%",
-                    f"WB: ${wb_fiyat:,.1f}",
-                    f"Son aylık referans ({canli_satir.get('son_wb_tarih', '')})",
+                    "Son Aylık Ortalamaya Fark",
+                    f"{ay_ici:+.1f}%",
+                    f"Aylık ort: ${wb_fiyat:,.0f}",
+                    "Piyasa son aylık veriye göre ne kadar hareket etti",
                     "neg" if ay_ici > 1.5 else ("pos" if ay_ici < -1.5 else "neu"),
                 )
             with ck3:
-                roll_val_str = f"{roll_y:+.2f}%" if pd.notna(roll_y) else "—"
-                roll_tip = "neg" if (pd.notna(roll_y) and roll_y >= 1.5) else ("pos" if (pd.notna(roll_y) and roll_y <= -1.5) else "neu")
+                roll_rozet = f"Yıllık {roll_y:+.1f}%" if pd.notna(roll_y) else "Veri yok"
                 kpi_karti(
-                    "Vadeli eğri (Yıllık Basis)",
-                    roll_val_str,
-                    egri_rej,
-                    f"{canli_satir.get('yakin_vade_sembol', '')} → {canli_satir.get('uzak_vade_sembol', '')}",
-                    roll_tip,
-                )
-            with ck4:
-                kpi_karti(
-                    "21G gerçekleşen oynaklık",
-                    f"%{vol21:.1f}",
-                    f"5G: {haf_deg:+.1f}%",
-                    f"21G momentum: {ay21_deg:+.1f}% · Z: {nowcast_z:+.2f}σ",
-                    "neu",
+                    "Vadeli Piyasa Durumu",
+                    egri_kisa,
+                    roll_rozet,
+                    egri_alt,
+                    egri_tip,
                 )
 
-            vc1, vc2 = st.columns([1.55, 1.0])
+            # İki ana grafik yan yana
+            vc1, vc2 = st.columns([1.45, 1.0])
             with vc1:
                 with st.container(border=True):
                     kart_basligi(
-                        f"{m_bilgi['hammadde']} — Son 120 İş Günü Günlük Yörünge",
-                        "Altın çizgi canlı günlük kapanış, kesikli çizgi son World Bank aylık ortalamasıdır (Working gecikmesi).",
+                        f"{m_bilgi['hammadde']} — Son 120 İş Günü",
+                        "Altın çizgi güncel fiyat, kesikli çizgi son aylık ortalama.",
                     )
                     s_sub = (
                         vadeli_seri[vadeli_seri["hammadde_id"] == secili_hid].sort_values("tarih")
@@ -1623,18 +1618,14 @@ def main():
                         else pd.DataFrame()
                     )
                     if s_sub.empty:
-                        bos_durum("Günlük seri yok", "Verileri güncellediğinizde son 120 iş günü burada görünür.")
+                        bos_durum("Günlük seri yok", "Verileri güncellediğinizde grafik burada görünür.")
                     else:
-                        s_sub = s_sub.copy()
-                        s_sub["ma20"] = s_sub["fiyat"].rolling(20, min_periods=5).mean()
                         fig_d = go.Figure()
                         fig_d.add_trace(go.Scatter(
-                            x=s_sub["tarih"], y=s_sub["fiyat"], mode="lines", name="Günlük kapanış",
-                            line=dict(color="#e5c158", width=2.4), hovertemplate="%{y:$,.1f}",
-                        ))
-                        fig_d.add_trace(go.Scatter(
-                            x=s_sub["tarih"], y=s_sub["ma20"], mode="lines", name="20G ortalama",
-                            line=dict(color="#7c93b8", width=1.6), hovertemplate="%{y:$,.1f}",
+                            x=s_sub["tarih"], y=s_sub["fiyat"], mode="lines", name="Günlük fiyat",
+                            line=dict(color="#e5c158", width=2.5),
+                            fill="tozeroy", fillcolor="rgba(229,193,88,0.07)",
+                            hovertemplate="%{y:$,.0f}<extra></extra>",
                         ))
                         if pd.notna(wb_fiyat) and wb_fiyat > 0:
                             fig_d.add_hline(
@@ -1642,19 +1633,19 @@ def main():
                                 line_color="rgba(148,163,184,0.65)",
                                 line_width=1.4,
                                 line_dash="dash",
-                                annotation_text=f"Son WB Aylık: ${wb_fiyat:,.0f}",
+                                annotation_text=f"Aylık Ort: ${wb_fiyat:,.0f}",
                                 annotation_font_color="#b4c0d4",
                                 annotation_font_size=11,
                             )
-                        fig_d = dark_plotly_duzeni(fig_d, yukseklik=340, legend_goster=True)
+                        fig_d = dark_plotly_duzeni(fig_d, yukseklik=300, legend_goster=False)
                         fig_d.update_yaxes(tickprefix="$")
                         plotly_goster(fig_d)
 
             with vc2:
                 with st.container(border=True):
                     kart_basligi(
-                        "Vadeli İşlem Eğrisi (Term Structure)",
-                        "Yakın vade > uzak vade (Backwardation) fiziksel kıtlık; tersi (Contango) bol stok işaretidir.",
+                        "Vadeli İşlem Eğrisi",
+                        "Aşağı eğim kıtlık, yukarı eğim bol stok işaretidir.",
                     )
                     e_sub = (
                         vadeli_egri[vadeli_egri["hammadde_id"] == secili_hid].sort_values("vade_ay_uzaklik")
@@ -1662,10 +1653,7 @@ def main():
                         else pd.DataFrame()
                     )
                     if len(e_sub) < 2:
-                        bos_durum(
-                            "Vadeli kontrat eğrisi oluşturulamadı",
-                            "Bu emtia için aktif uzak vade kotasyonu geçici olarak dönmedi; günlük spot/vekil takibi aktiftir.",
-                        )
+                        bos_durum("Eğri verisi yok", "Bu emtia için aktif uzak vade kotasyonu bulunamadı.")
                     else:
                         fig_e = go.Figure()
                         fig_e.add_trace(go.Scatter(
@@ -1674,45 +1662,79 @@ def main():
                             mode="lines+markers+text",
                             text=[f"${v:,.0f}" for v in e_sub["fiyat"]],
                             textposition="top center",
-                            textfont=dict(size=11, color="#b4c0d4"),
+                            textfont=dict(size=11, color="#e2e8f0"),
                             line=dict(color="#e5c158", width=2.5),
                             marker=dict(size=8, color="#e5c158", line=dict(color="#0f1c34", width=2)),
-                            hovertemplate="%{x}: %{y:$,.2f}<extra></extra>",
+                            hovertemplate="%{x}: %{y:$,.0f}<extra></extra>",
                         ))
-                        fig_e = dark_plotly_duzeni(fig_e, yukseklik=230, legend_goster=False)
+                        fig_e = dark_plotly_duzeni(fig_e, yukseklik=300, legend_goster=False)
                         fig_e.update_yaxes(tickprefix="$")
                         plotly_goster(fig_e)
 
-                        if pd.notna(roll_y) and roll_y >= 1.5:
-                            egri_yorum = "<b>Backwardation (Kıtlık):</b> Yakın vade uzak vadeden pahalı. Fiziksel stok sıkışıklığı sürüyor; güvenlik stoğunu aşındırmadan erken alım fırsatlarını izlemek rasyoneldir."
-                        elif pd.notna(roll_y) and roll_y <= -1.5:
-                            egri_yorum = "<b>Contango (Normal / Bol Stok):</b> Uzak vade depolama ve finansman maliyeti nedeniyle primli. Acil kıtlık baskısı yok; kademeli ve sabırlı alım uygundur."
-                        else:
-                            egri_yorum = "<b>Yatay Eğri:</b> Yakın ve uzak vadeler dengede. Fiziksel piyasa yönü için ana tahmin modeli ve haber baskısı belirleyicidir."
-                        html_yaz(f'<p class="fx-note" style="margin-top:8px;font-size:0.85rem;color:#b4c0d4">{egri_yorum}</p>')
-
+            # Portföy & Makro Canlı Piyasa Nabzı — Görsel Kartlar + Yatay Karşılaştırma Grafiği
             with st.container(border=True):
-                kart_basligi("Portföy & Makro Canlı Piyasa Nabzı", "3 hammadde ile Brent Petrol ve Dolar Endeksi'nin anlık özeti")
-                g_oz = vadeli_ozet.copy()
-                kol_sirasi = [
-                    "ad", "veri_turu", "kaynak_sembol", "canli_fiyat", "birim",
-                    "gunluk_degisim_pct", "haftalik_5g_pct", "ay_ici_fark_pct",
-                    "yillik_roll_getiri_pct", "egri_rejimi", "nowcast_sinyal_z",
-                ]
-                g_oz = g_oz[[c for c in kol_sirasi if c in g_oz.columns]]
-                tablo_goster(g_oz, {
-                    "ad": st.column_config.TextColumn("Varlık"),
-                    "veri_turu": st.column_config.TextColumn("Kaynak Türü"),
-                    "kaynak_sembol": st.column_config.TextColumn("Sembol"),
-                    "canli_fiyat": st.column_config.NumberColumn("Canlı Fiyat", format="%.2f"),
-                    "birim": st.column_config.TextColumn("Birim"),
-                    "gunluk_degisim_pct": st.column_config.NumberColumn("1G (%)", format="%+.2f%%"),
-                    "haftalik_5g_pct": st.column_config.NumberColumn("5G (%)", format="%+.2f%%"),
-                    "ay_ici_fark_pct": st.column_config.NumberColumn("Ay-İçi / 21G (%)", format="%+.2f%%"),
-                    "yillik_roll_getiri_pct": st.column_config.NumberColumn("Yıllık Basis (%)", format="%+.2f%%"),
-                    "egri_rejimi": st.column_config.TextColumn("Eğri Rejimi"),
-                    "nowcast_sinyal_z": st.column_config.NumberColumn("Nowcast Z", format="%+.2fσ"),
-                })
+                kart_basligi(
+                    "Portföy & Makro Piyasa Nabzı",
+                    "Tüm hammaddelerin ve makro göstergelerin son 1 aylık değişimi (yeşil: ucuzladı, kırmızı: pahalandı).",
+                )
+                g_oz = vadeli_ozet.dropna(subset=["canli_fiyat"]).copy()
+                if g_oz.empty:
+                    bos_durum("Piyasa özeti yok", "Verileri güncellediğinizde tüm portföy burada görünür.")
+                else:
+                    # 1) Üstte tek satır mini fiyat kartları (hızlı bakış)
+                    n_kart = len(g_oz)
+                    k_cols = st.columns(n_kart)
+                    for col_w, (_, rw) in zip(k_cols, g_oz.iterrows()):
+                        f_str = f"${float(rw['canli_fiyat']):,.0f}" if "USD" in str(rw.get("birim", "")) else f"{float(rw['canli_fiyat']):,.1f}"
+                        d1 = float(rw.get("gunluk_degisim_pct", 0.0) or 0.0)
+                        d1_renk = "#f87171" if d1 > 0 else "#34d399"
+                        aktif_border = "border:1px solid #e5c158;" if rw["hammadde_id"] == secili_hid else "border:1px solid rgba(148,163,184,0.16);"
+                        with col_w:
+                            html_yaz(f"""
+                                <div style="background:#142544;{aktif_border}border-radius:10px;padding:12px 14px;">
+                                    <div style="font-size:0.78rem;color:#b4c0d4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{escape(str(rw['ad']))}</div>
+                                    <div style="font-family:Newsreader,serif;font-size:1.35rem;font-weight:600;color:#f8fafc;margin-top:4px;font-variant-numeric:tabular-nums;">{f_str}</div>
+                                    <div style="font-size:0.78rem;font-weight:500;color:{d1_renk};margin-top:2px;">1G: {d1:+.2f}%</div>
+                                </div>
+                            """)
+
+                    # 2) Altta tek bakışta okunan yatay değişim grafiği
+                    g_plot = g_oz.sort_values("ay_ici_fark_pct", ascending=True).copy()
+                    bar_adlar = [f"★ {r['ad']}" if r["hammadde_id"] == secili_hid else str(r["ad"]) for _, r in g_plot.iterrows()]
+                    bar_vals = [float(v) for v in g_plot["ay_ici_fark_pct"]]
+                    # Satın alma perspektifi: fiyat düşüşü (negatif) = alıcı için fırsat (yeşil), yükseliş (pozitif) = maliyet baskısı (kırmızı)
+                    bar_renk = ["#34d399" if v <= 0 else "#f87171" for v in bar_vals]
+                    bar_opak = [1.0 if r["hammadde_id"] == secili_hid else 0.72 for _, r in g_plot.iterrows()]
+
+                    fig_nabiz = go.Figure(go.Bar(
+                        x=bar_vals,
+                        y=bar_adlar,
+                        orientation="h",
+                        marker_color=bar_renk,
+                        marker_opacity=bar_opak,
+                        text=[f"{v:+.1f}%" for v in bar_vals],
+                        textposition="outside",
+                        textfont=dict(size=12, color="#e2e8f0"),
+                        cliponaxis=False,
+                        hovertemplate="%{y}: %{x:+.2f}%<extra></extra>",
+                    ))
+                    fig_nabiz = dark_plotly_duzeni(fig_nabiz, yukseklik=max(210, 44 * len(g_plot) + 30))
+                    fig_nabiz.update_layout(hovermode="closest", margin=dict(l=8, r=56, t=12, b=8), bargap=0.38)
+                    fig_nabiz.update_xaxes(showgrid=True, gridcolor="rgba(148,163,184,0.12)", ticksuffix="%", zeroline=False)
+                    fig_nabiz.update_yaxes(showgrid=False, tickfont=dict(size=12, color="#e2e8f0"))
+                    fig_nabiz.add_vline(x=0, line_color="rgba(229,193,88,0.65)", line_width=1.2, line_dash="dash")
+                    plotly_goster(fig_nabiz)
+
+                    with st.expander("Sade özet tablosunu göster"):
+                        sade_oz = g_oz[["ad", "canli_fiyat", "birim", "gunluk_degisim_pct", "ay_ici_fark_pct", "egri_rejimi"]].copy()
+                        tablo_goster(sade_oz, {
+                            "ad": st.column_config.TextColumn("Varlık"),
+                            "canli_fiyat": st.column_config.NumberColumn("Canlı Fiyat", format="%.1f"),
+                            "birim": st.column_config.TextColumn("Birim"),
+                            "gunluk_degisim_pct": st.column_config.NumberColumn("Günlük (%)", format="%+.2f%%"),
+                            "ay_ici_fark_pct": st.column_config.NumberColumn("1 Aylık (%)", format="%+.1f%%"),
+                            "egri_rejimi": st.column_config.TextColumn("Piyasa Durumu"),
+                        })
 
     # =========================================================================
     # SAYFA 2: BÜTÇE SİMÜLATÖRÜ
