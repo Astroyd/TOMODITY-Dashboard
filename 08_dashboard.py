@@ -472,6 +472,7 @@ CANLI_HABER_CSV = Path("data/canli_haberler.csv")
 CANLI_VADELI_OZET_CSV = Path("data/canli_vadeli_ozet.csv")
 CANLI_VADELI_SERI_CSV = Path("data/canli_vadeli_seri.csv")
 CANLI_VADELI_EGRI_CSV = Path("data/canli_vadeli_egri.csv")
+CANLI_CHRONOS_CSV = Path("data/canli_chronos_tahmin.csv")
 
 ADLAR = {"kaucuk": "Doğal Kauçuk", "aluminyum": "Alüminyum", "bakir": "Bakır"}
 
@@ -909,7 +910,8 @@ def verileri_yukle(dosya_surumu: tuple):
     vadeli_ozet = pd.read_csv(CANLI_VADELI_OZET_CSV) if CANLI_VADELI_OZET_CSV.exists() else pd.DataFrame()
     vadeli_seri = pd.read_csv(CANLI_VADELI_SERI_CSV, parse_dates=["tarih"]) if CANLI_VADELI_SERI_CSV.exists() else pd.DataFrame()
     vadeli_egri = pd.read_csv(CANLI_VADELI_EGRI_CSV) if CANLI_VADELI_EGRI_CSV.exists() else pd.DataFrame()
-    return ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber, vadeli_ozet, vadeli_seri, vadeli_egri
+    chronos_df = pd.read_csv(CANLI_CHRONOS_CSV, parse_dates=["hedef_tarih"]) if CANLI_CHRONOS_CSV.exists() else pd.DataFrame()
+    return ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber, vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df
 
 
 @st.cache_resource
@@ -1256,12 +1258,13 @@ def main():
         for p in (
             DB, DIS_CSV, TAHMIN_CSV, SIM_CSV, HABER_ENDEKS_CSV, CANLI_HABER_CSV,
             CANLI_VADELI_OZET_CSV, CANLI_VADELI_SERI_CSV, CANLI_VADELI_EGRI_CSV,
+            CANLI_CHRONOS_CSV,
         )
     )
     (
         ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis,
         dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber,
-        vadeli_ozet, vadeli_seri, vadeli_egri,
+        vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df,
     ) = verileri_yukle(dosya_surumu)
 
     # =========================================================================
@@ -1932,6 +1935,120 @@ def main():
                 fig_f = dark_plotly_duzeni(fig_f, yukseklik=440, legend_goster=True)
                 fig_f.update_yaxes(tickprefix="$")
                 plotly_goster(fig_f)
+
+        # --- İLERİYE DÖNÜK OLASILIKSAL TAHMİN (CHRONOS-2 · P10–P90) ---
+        with st.container(border=True):
+            ch_ust1, ch_ust2 = st.columns([3.0, 1.0])
+            ch_sub = (
+                chronos_df[chronos_df["hammadde_id"] == secili_hid].sort_values("ufuk_ay")
+                if (not chronos_df.empty and "hammadde_id" in chronos_df.columns)
+                else pd.DataFrame()
+            )
+            with ch_ust1:
+                motor_etiket = str(ch_sub["motor"].iloc[0]) if not ch_sub.empty else "Chronos-2 / Olasılıksal Bant"
+                kart_basligi(
+                    f"İleriye Dönük Olasılık Bandı (+1..+6 Ay · {motor_etiket})",
+                    "Önceden eğitilmiş temel model (TSFM) yalnızca gelecek +1..+6 ay için P10–P90 risk bandı üretir; 2020–2026 sızıntısız backtest tablosuna karıştırılmaz.",
+                )
+            with ch_ust2:
+                if st.button("Olasılık bandını güncelle", type="primary", **genis()):
+                    with st.spinner("İleriye dönük P10–P90 olasılık bandı hesaplanıyor…"):
+                        try:
+                            import canli_chronos
+                            canli_chronos.guncelle(sessiz=True)
+                            st.cache_data.clear()
+                        except Exception as e:
+                            st.error(f"Olasılık bandı güncellenemedi: {e}")
+                    st.rerun()
+
+            if ch_sub.empty:
+                bos_durum(
+                    "İleriye dönük olasılık bandı henüz üretilmedi",
+                    "Sağdaki 'Olasılık bandını güncelle' düğmesine basın veya terminalde 'canli_chronos.py' scriptini çalıştırın.",
+                )
+            else:
+                sec_ch = ch_sub[ch_sub["ufuk_ay"] == secili_ufuk]
+                if sec_ch.empty:
+                    sec_ch = ch_sub.iloc[[-1]]
+                r_ch = sec_ch.iloc[0]
+
+                ck1, ck2, ck3 = st.columns(3)
+                with ck1:
+                    kpi_karti(
+                        f"{secili_ufuk} Ay Medyan Hedef (P50)",
+                        f"${float(r_ch['p50']):,.1f}/T",
+                        f"{float(r_ch['p50_degisim_pct']):+.1f}%",
+                        f"Hedef: {pd.to_datetime(r_ch['hedef_tarih']):%m.%Y}",
+                        "neg" if float(r_ch["p50_degisim_pct"]) > 0 else "pos",
+                    )
+                with ck2:
+                    kpi_karti(
+                        f"{secili_ufuk} Ay %80 Güven Aralığı",
+                        f"${float(r_ch['p10']):,.0f} – ${float(r_ch['p90']):,.0f}",
+                        "P10 – P90",
+                        f"İç bant (P25–P75): ${float(r_ch['p25']):,.0f} – ${float(r_ch['p75']):,.0f}",
+                        "neu",
+                    )
+                with ck3:
+                    kpi_karti(
+                        "Belirsizlik Bant Genişliği",
+                        f"%{float(r_ch['bant_genisligi_pct']):.1f}",
+                        motor_etiket,
+                        f"Güncelleme: {r_ch.get('guncelleme_tarihi', '')}",
+                        "neu",
+                    )
+
+                # Son 24 ay gerçek spot + gelecek 6 ay P10-P90 fan grafiği
+                f_hist = fiyat[fiyat["hammadde_id"] == secili_hid].sort_values("tarih").tail(24)
+                fig_ch = go.Figure()
+                if not f_hist.empty:
+                    fig_ch.add_trace(go.Scatter(
+                        x=f_hist["tarih"], y=f_hist["fiyat_usd_ton"], mode="lines", name="Gerçekleşen Spot",
+                        line=dict(color="#94a3b8", width=2.2), hovertemplate="%{y:$,.1f}",
+                    ))
+                    bag_t = [f_hist["tarih"].iloc[-1]] + list(ch_sub["hedef_tarih"])
+                    bag_p10 = [float(f_hist["fiyat_usd_ton"].iloc[-1])] + list(ch_sub["p10"])
+                    bag_p25 = [float(f_hist["fiyat_usd_ton"].iloc[-1])] + list(ch_sub["p25"])
+                    bag_p50 = [float(f_hist["fiyat_usd_ton"].iloc[-1])] + list(ch_sub["p50"])
+                    bag_p75 = [float(f_hist["fiyat_usd_ton"].iloc[-1])] + list(ch_sub["p75"])
+                    bag_p90 = [float(f_hist["fiyat_usd_ton"].iloc[-1])] + list(ch_sub["p90"])
+                else:
+                    bag_t = list(ch_sub["hedef_tarih"])
+                    bag_p10, bag_p25, bag_p50, bag_p75, bag_p90 = (
+                        list(ch_sub["p10"]), list(ch_sub["p25"]), list(ch_sub["p50"]),
+                        list(ch_sub["p75"]), list(ch_sub["p90"]),
+                    )
+
+                # P10-P90 dış bant
+                fig_ch.add_trace(go.Scatter(
+                    x=bag_t + bag_t[::-1],
+                    y=bag_p90 + bag_p10[::-1],
+                    fill="toself",
+                    fillcolor="rgba(229,193,88,0.12)",
+                    line=dict(color="rgba(0,0,0,0)"),
+                    name="P10–P90 (%80 Bant)",
+                    hoverinfo="skip",
+                ))
+                # P25-P75 iç bant
+                fig_ch.add_trace(go.Scatter(
+                    x=bag_t + bag_t[::-1],
+                    y=bag_p75 + bag_p25[::-1],
+                    fill="toself",
+                    fillcolor="rgba(229,193,88,0.24)",
+                    line=dict(color="rgba(0,0,0,0)"),
+                    name="P25–P75 (%50 Bant)",
+                    hoverinfo="skip",
+                ))
+                # P50 medyan çizgisi
+                fig_ch.add_trace(go.Scatter(
+                    x=bag_t, y=bag_p50, mode="lines+markers", name="Medyan Tahmin (P50)",
+                    line=dict(color="#e5c158", width=2.8),
+                    marker=dict(size=6, color="#e5c158"),
+                    hovertemplate="%{y:$,.1f}",
+                ))
+                fig_ch = dark_plotly_duzeni(fig_ch, yukseklik=360, legend_goster=True)
+                fig_ch.update_yaxes(tickprefix="$")
+                plotly_goster(fig_ch)
 
     # =========================================================================
     # SAYFA 5: ENVANTER & BACKTEST

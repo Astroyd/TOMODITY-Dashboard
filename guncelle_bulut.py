@@ -139,7 +139,16 @@ def canli_vadeli_guncelle():
         print(f"[UYARI] Canlı vadeli piyasa güncellemesi atlandı (mevcut dosyalar korundu): {e}")
 
 
+def canli_chronos_guncelle():
+    try:
+        import canli_chronos
+        canli_chronos.guncelle(sessiz=False)
+    except Exception as e:
+        print(f"[UYARI] Chronos olasılıksal tahmin güncellemesi atlandı (mevcut dosya korundu): {e}")
+
+
 if __name__ == "__main__":
     haberleri_guncelle()
     fred_haber_endeks_guncelle()
     canli_vadeli_guncelle()
+    canli_chronos_guncelle()
