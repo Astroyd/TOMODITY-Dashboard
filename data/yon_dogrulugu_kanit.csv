@@ -1,0 +1,28 @@
+hammadde,ufuk_ay,model,n,genel_yon_pct,genel_p,aksiyon_top50_pct,top50_p,guclu_top30_pct,top30_p
+Doğal Kauçuk,1,haber_hibrit (Mevcut),172,57.0,0.0396,60.5,0.0331,59.6,0.1058
+Doğal Kauçuk,1,aylik_logit (Yeni),172,47.7,0.7537,55.8,0.1659,57.7,0.1659
+Doğal Kauçuk,1,uzman + logit (Boost),172,57.6,0.0282,62.8,0.0115,57.7,0.1659
+Doğal Kauçuk,3,haber_hibrit (Mevcut),172,54.1,0.1608,58.1,0.0803,65.4,0.0182
+Doğal Kauçuk,3,aylik_logit (Yeni),172,55.8,0.0736,57.0,0.1177,57.7,0.1659
+Doğal Kauçuk,3,uzman + logit (Boost),172,54.7,0.1263,60.5,0.0331,59.6,0.1058
+Doğal Kauçuk,6,haber_hibrit (Mevcut),170,44.7,0.9276,43.5,0.9036,37.3,0.9756
+Doğal Kauçuk,6,aylik_logit (Yeni),170,44.1,0.9465,37.6,0.9917,35.3,0.988
+Doğal Kauçuk,6,uzman + logit (Boost),170,39.4,0.9978,38.8,0.9853,37.3,0.9756
+Alüminyum,1,pls_makro (Mevcut),174,59.8,0.0061,63.2,0.0089,67.3,0.0088
+Alüminyum,1,aylik_logit (Yeni),174,54.0,0.1622,52.9,0.3341,44.2,0.8341
+Alüminyum,1,uzman + logit (Boost),174,58.6,0.0138,62.1,0.0157,67.3,0.0088
+Alüminyum,3,pls_makro (Mevcut),173,56.6,0.0471,54.0,0.2601,55.8,0.2442
+Alüminyum,3,aylik_logit (Yeni),173,56.6,0.0471,51.7,0.4152,46.2,0.7558
+Alüminyum,3,uzman + logit (Boost),173,57.8,0.0239,57.5,0.099,55.8,0.2442
+Alüminyum,6,pls_makro (Mevcut),171,55.0,0.1105,51.2,0.4571,38.5,0.9648
+Alüminyum,6,aylik_logit (Yeni),171,48.0,0.7296,46.5,0.7747,42.3,0.8942
+Alüminyum,6,uzman + logit (Boost),171,53.8,0.1794,52.3,0.3733,51.9,0.4449
+Bakır,1,pls_makro (Mevcut),175,64.0,0.0001,77.3,0.0,83.0,0.0
+Bakır,1,aylik_logit (Yeni),175,52.0,0.3251,59.1,0.0546,62.3,0.0492
+Bakır,1,uzman + logit (Boost),175,64.6,0.0001,72.7,0.0,75.5,0.0001
+Bakır,3,pls_makro (Mevcut),174,53.4,0.2022,54.0,0.2601,53.8,0.3389
+Bakır,3,aylik_logit (Yeni),174,48.9,0.6476,47.1,0.7399,42.3,0.8942
+Bakır,3,uzman + logit (Boost),174,54.6,0.1277,50.6,0.5,55.8,0.2442
+Bakır,6,pls_makro (Mevcut),171,51.5,0.3799,53.5,0.295,48.1,0.6611
+Bakır,6,aylik_logit (Yeni),171,58.5,0.016,55.8,0.1659,57.7,0.1659
+Bakır,6,uzman + logit (Boost),171,48.0,0.7296,54.7,0.2253,59.6,0.1058

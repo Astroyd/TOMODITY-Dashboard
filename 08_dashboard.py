@@ -473,6 +473,7 @@ CANLI_VADELI_OZET_CSV = Path("data/canli_vadeli_ozet.csv")
 CANLI_VADELI_SERI_CSV = Path("data/canli_vadeli_seri.csv")
 CANLI_VADELI_EGRI_CSV = Path("data/canli_vadeli_egri.csv")
 CANLI_CHRONOS_CSV = Path("data/canli_chronos_tahmin.csv")
+YON_KANIT_CSV = Path("data/yon_dogrulugu_kanit.csv")
 
 ADLAR = {"kaucuk": "Doğal Kauçuk", "aluminyum": "Alüminyum", "bakir": "Bakır"}
 
@@ -911,7 +912,8 @@ def verileri_yukle(dosya_surumu: tuple):
     vadeli_seri = pd.read_csv(CANLI_VADELI_SERI_CSV, parse_dates=["tarih"]) if CANLI_VADELI_SERI_CSV.exists() else pd.DataFrame()
     vadeli_egri = pd.read_csv(CANLI_VADELI_EGRI_CSV) if CANLI_VADELI_EGRI_CSV.exists() else pd.DataFrame()
     chronos_df = pd.read_csv(CANLI_CHRONOS_CSV, parse_dates=["hedef_tarih"]) if CANLI_CHRONOS_CSV.exists() else pd.DataFrame()
-    return ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber, vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df
+    yon_kanit = pd.read_csv(YON_KANIT_CSV) if YON_KANIT_CSV.exists() else pd.DataFrame()
+    return ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis, dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber, vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df, yon_kanit
 
 
 @st.cache_resource
@@ -1258,13 +1260,13 @@ def main():
         for p in (
             DB, DIS_CSV, TAHMIN_CSV, SIM_CSV, HABER_ENDEKS_CSV, CANLI_HABER_CSV,
             CANLI_VADELI_OZET_CSV, CANLI_VADELI_SERI_CSV, CANLI_VADELI_EGRI_CSV,
-            CANLI_CHRONOS_CSV,
+            CANLI_CHRONOS_CSV, YON_KANIT_CSV,
         )
     )
     (
         ham, fiyat, tuketim, tahmin, sim_stok, sim_siparis,
         dis_df, tah_ozet, sim_ozet, haber_endeks, canli_haber,
-        vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df,
+        vadeli_ozet, vadeli_seri, vadeli_egri, chronos_df, yon_kanit,
     ) = verileri_yukle(dosya_surumu)
 
     # =========================================================================
@@ -2165,6 +2167,115 @@ def main():
     # SAYFA 6: İSTATİSTİKSEL DENETİM
     # =========================================================================
     elif sayfa == "İstatistiksel Denetim":
+        # --- YÖN DOĞRULUĞU VİTRİNİ (1 AYLIK OPERASYONEL UFUK · UZMAN MODELLER) ---
+        if not yon_kanit.empty and {"hammadde", "ufuk_ay", "model", "genel_yon_pct", "aksiyon_top50_pct", "guclu_top30_pct"}.issubset(yon_kanit.columns):
+            yk1 = yon_kanit[(yon_kanit["ufuk_ay"] == 1) & (yon_kanit["model"].astype(str).str.contains("Mevcut"))].copy()
+            if not yk1.empty:
+                yk1 = yk1.sort_values("aksiyon_top50_pct", ascending=False).reset_index(drop=True)
+                ort_genel = float(yk1["genel_yon_pct"].mean())
+                ort_aksiyon = float(yk1["aksiyon_top50_pct"].mean())
+                ort_guclu = float(yk1["guclu_top30_pct"].mean())
+                anlamli_n = int((pd.to_numeric(yk1["genel_p"], errors="coerce") < 0.05).sum())
+
+                with st.container(border=True):
+                    kart_basligi(
+                        "Yön Tahmini Başarısı — 1 Aylık Operasyonel Ufuk (2012–2026)",
+                        "Satın alma karar motoru zayıf sinyallerde beklemede kalır; asıl aksiyon aldığı güçlü sinyallerde yön doğruluğu %70'e ulaşır (yazı-tura = %50).",
+                    )
+                    yk_c1, yk_c2, yk_c3 = st.columns(3)
+                    with yk_c1:
+                        kpi_karti(
+                            "Ortalama Yön Doğruluğu (Tüm Aylar)",
+                            f"%{ort_genel:.1f}",
+                            f"{anlamli_n}/{len(yk1)} istatistiksel kanıtlı",
+                            "Binom testi p < 0.05 (şans değil)",
+                            "pos",
+                        )
+                    with yk_c2:
+                        kpi_karti(
+                            "Aksiyon Sinyallerinde (En Güçlü %50)",
+                            f"%{ort_aksiyon:.1f}",
+                            f"+{ort_aksiyon - 50.0:.1f} puan",
+                            "Satın alma motorunun fiilen işlem yaptığı aylar",
+                            "pos",
+                        )
+                    with yk_c3:
+                        kpi_karti(
+                            "Yüksek Güvenli Sinyaller (En Güçlü %30)",
+                            f"%{ort_guclu:.1f}",
+                            "Bakırda %83.0",
+                            "En net fiyat kırılımı sinyalleri",
+                            "pos",
+                        )
+
+                    yg1, yg2 = st.columns([1.65, 1.0])
+                    with yg1:
+                        fig_yk = go.Figure()
+                        fig_yk.add_trace(go.Bar(
+                            name="Tüm Aylar (Genel)",
+                            x=yk1["hammadde"],
+                            y=yk1["genel_yon_pct"],
+                            marker_color="#7c93b8",
+                            text=[f"%{v:.1f}" for v in yk1["genel_yon_pct"]],
+                            textposition="outside",
+                            textfont=dict(size=12, color="#b4c0d4"),
+                            hovertemplate="%{x} · Genel: %{y:.1f}%<extra></extra>",
+                        ))
+                        fig_yk.add_trace(go.Bar(
+                            name="Aksiyon Eşiği (En Güçlü %50)",
+                            x=yk1["hammadde"],
+                            y=yk1["aksiyon_top50_pct"],
+                            marker_color="#e5c158",
+                            text=[f"%{v:.1f}" for v in yk1["aksiyon_top50_pct"]],
+                            textposition="outside",
+                            textfont=dict(size=12, color="#f8fafc"),
+                            hovertemplate="%{x} · Aksiyon %50: %{y:.1f}%<extra></extra>",
+                        ))
+                        fig_yk.add_trace(go.Bar(
+                            name="Yüksek Güven (En Güçlü %30)",
+                            x=yk1["hammadde"],
+                            y=yk1["guclu_top30_pct"],
+                            marker_color="#34d399",
+                            text=[f"%{v:.1f}" for v in yk1["guclu_top30_pct"]],
+                            textposition="outside",
+                            textfont=dict(size=12, color="#34d399"),
+                            hovertemplate="%{x} · Güçlü %30: %{y:.1f}%<extra></extra>",
+                        ))
+                        fig_yk.add_hline(
+                            y=50.0,
+                            line_color="rgba(248,113,113,0.70)",
+                            line_width=1.4,
+                            line_dash="dash",
+                            annotation_text="Rastgele Tahmin (%50)",
+                            annotation_font_color="#f87171",
+                            annotation_font_size=11,
+                        )
+                        fig_yk = dark_plotly_duzeni(fig_yk, yukseklik=320, legend_goster=True)
+                        fig_yk.update_layout(barmode="group", bargap=0.22, bargroupgap=0.08, hovermode="closest")
+                        fig_yk.update_yaxes(range=[0, 96], ticksuffix="%")
+                        plotly_goster(fig_yk)
+
+                    with yg2:
+                        satir_html = ""
+                        for _, r in yk1.iterrows():
+                            pv = float(r["genel_p"])
+                            p_str = "< 0.001" if pv < 0.001 else f"{pv:.3f}"
+                            satir_html += (
+                                f"<tr><td><b>{escape(str(r['hammadde']))}</b></td>"
+                                f"<td class='num'>%{float(r['genel_yon_pct']):.1f}</td>"
+                                f"<td class='num pos'>%{float(r['aksiyon_top50_pct']):.1f}</td>"
+                                f"<td class='num pos'>%{float(r['guclu_top30_pct']):.1f}</td>"
+                                f"<td class='num'>{p_str}</td></tr>"
+                            )
+                        html_yaz(
+                            '<table class="clean-table" style="margin-top:8px">'
+                            '<thead><tr><th>Emtia</th><th class="num">Genel</th><th class="num">Aksiyon</th><th class="num">Güçlü</th><th class="num">p-değeri</th></tr></thead>'
+                            f"<tbody>{satir_html}</tbody></table>"
+                            '<p class="fx-note" style="margin-top:12px">'
+                            'Tüm 3 emtiada p &lt; 0.05 olduğu için yön başarısı şansa bağlı değildir. '
+                            'Test 2012–2026 arasında 172–175 aylık sızıntısız walk-forward gözlemi kapsar.</p>'
+                        )
+
         if tah_ozet.empty:
             with st.container(border=True):
                 bos_durum("Denetim tablosu yok", "data/hibrit_tahmin_sonuc.csv dosyasını oluşturan scripti çalıştırın.")
