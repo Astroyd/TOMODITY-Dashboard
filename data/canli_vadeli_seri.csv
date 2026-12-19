@@ -118,7 +118,7 @@ tarih,hammadde_id,sembol,fiyat,birim
 2026-12-15,bakir,HG=F,11559.94,USD/ton
 2026-12-16,bakir,HG=F,11513.64,USD/ton
 2026-12-17,bakir,HG=F,11930.32,USD/ton
-2026-12-18,bakir,HG=F,12003.07,USD/ton
+2026-12-18,bakir,HG=F,11867.48,USD/ton
 2026-07-01,aluminyum,ALI=F,3384.0,USD/ton
 2026-07-02,aluminyum,ALI=F,3415.75,USD/ton
 2026-07-06,aluminyum,ALI=F,3478.25,USD/ton
@@ -238,7 +238,7 @@ tarih,hammadde_id,sembol,fiyat,birim
 2026-12-15,aluminyum,ALI=F,2908.0,USD/ton
 2026-12-16,aluminyum,ALI=F,2899.5,USD/ton
 2026-12-17,aluminyum,ALI=F,2922.75,USD/ton
-2026-12-18,aluminyum,ALI=F,2797.5,USD/ton
+2026-12-18,aluminyum,ALI=F,2929.0,USD/ton
 2026-07-01,kaucuk,BZ=F+THB=X,2527.99,USD/ton (Nowcast)
 2026-07-02,kaucuk,BZ=F+THB=X,2533.31,USD/ton (Nowcast)
 2026-07-06,kaucuk,BZ=F+THB=X,2534.18,USD/ton (Nowcast)
@@ -358,4 +358,4 @@ tarih,hammadde_id,sembol,fiyat,birim
 2026-12-15,kaucuk,BZ=F+THB=X,2650.06,USD/ton (Nowcast)
 2026-12-16,kaucuk,BZ=F+THB=X,2685.01,USD/ton (Nowcast)
 2026-12-17,kaucuk,BZ=F+THB=X,2722.27,USD/ton (Nowcast)
-2026-12-18,kaucuk,BZ=F+THB=X,2704.22,USD/ton (Nowcast)
+2026-12-18,kaucuk,BZ=F+THB=X,2724.89,USD/ton (Nowcast)
