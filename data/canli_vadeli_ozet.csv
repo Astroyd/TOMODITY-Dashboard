@@ -1,6 +1,6 @@
 hammadde_id,ad,guncelleme_tarihi,kaynak_sembol,veri_turu,birim,canli_fiyat,son_wb_aylik,son_wb_tarih,ay_ici_fark_pct,nowcast_sinyal_z,son_islem_tarihi,gunluk_degisim_pct,haftalik_5g_pct,aylik_21g_pct,gerceklesen_vol_21g_yillik,yakin_vade_sembol,yakin_vade_fiyat,uzak_vade_sembol,uzak_vade_fiyat,vade_farki_ay,basis_pct,yillik_roll_getiri_pct,egri_rejimi
-bakir,Bakır,2026-12-22 16:29,HG=F (COMEX),Doğrudan Vadeli,USD/ton,12032.83,14474.0,2026-09-01,-16.87,-1.47,2026-12-22,0.78,4.09,-0.35,32.1,HGH27.CMX,12032.83,HGN27.CMX,12301.79,4,-2.19,-6.56,Contango (Normal Stok)
-aluminyum,Alüminyum,2026-12-22 16:29,ALI=F (COMEX),Doğrudan Vadeli,USD/ton,2744.25,3283.0,2026-09-01,-16.41,-0.75,2026-12-22,-5.13,-5.63,-4.05,25.4,ALIF27.CMX,2866.25,ALIK27.CMX,2703.0,4,6.04,18.12,Backwardation (Kıtlık)
-kaucuk,Doğal Kauçuk,2026-12-22 16:29,BZ=F + THB=X (Vekil),Maliyet & İkame Vekili,USD/ton (Nowcast),2735.28,2750.0,2026-09-01,-0.54,0.62,2026-12-22,0.36,3.29,-0.59,14.2,BZH27.NYM,91.2,BZN27.NYM,82.45,4,10.61,31.84,Enerji Vekili · Backwardation (Kıtlık)
-petrol_brent,Brent Petrol,2026-12-22 16:29,BZ=F,Makro Referans,USD/varil,91.2,,,-1.48,0.0,2026-12-22,0.65,9.65,-1.48,38.4,BZ=F,91.2,,,0,,,Referans
-dxy,Dolar Endeksi (DXY),2026-12-22 16:29,DX-Y.NYB,Makro Referans,Endeks,106.17,,,2.27,0.0,2026-12-22,0.01,0.43,2.27,6.1,DX-Y.NYB,106.17,,,0,,,Referans
+bakir,Bakır,2026-12-23 16:17,HG=F (COMEX),Doğrudan Vadeli,USD/ton,11977.71,14474.0,2026-09-01,-17.25,-1.49,2026-12-23,0.83,4.03,-3.45,30.6,HGH27.CMX,11977.71,HGN27.CMX,12187.15,4,-1.72,-5.16,Contango (Normal Stok)
+aluminyum,Alüminyum,2026-12-23 16:17,ALI=F (COMEX),Doğrudan Vadeli,USD/ton,2649.0,3283.0,2026-09-01,-19.31,-0.71,2026-12-23,-7.14,-8.64,-8.58,30.8,ALIF27.CMX,2818.0,ALIK27.CMX,2656.0,4,6.1,18.3,Backwardation (Kıtlık)
+kaucuk,Doğal Kauçuk,2026-12-23 16:17,BZ=F + THB=X (Vekil),Maliyet & İkame Vekili,USD/ton (Nowcast),2738.27,2750.0,2026-09-01,-0.43,0.64,2026-12-23,-2.0,0.84,-0.39,15.8,BZH27.NYM,88.48,BZN27.NYM,83.98,4,5.36,16.08,Enerji Vekili · Backwardation (Kıtlık)
+petrol_brent,Brent Petrol,2026-12-23 16:17,BZ=F,Makro Referans,USD/varil,88.48,,,-1.0,0.0,2026-12-23,-5.77,2.67,-1.0,43.8,BZ=F,88.48,,,0,,,Referans
+dxy,Dolar Endeksi (DXY),2026-12-23 16:17,DX-Y.NYB,Makro Referans,Endeks,106.44,,,2.53,0.0,2026-12-23,0.26,0.68,2.53,6.1,DX-Y.NYB,106.44,,,0,,,Referans
